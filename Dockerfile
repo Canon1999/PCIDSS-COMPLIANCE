@@ -2,8 +2,14 @@ FROM richarvey/nginx-php-fpm:latest
 
 WORKDIR /var/www/html
 
-# Copy the Laravel application from the pci-lite subfolder
-COPY pci-lite/ .
+# Copy composer files first for cache-friendly installs
+COPY composer.json composer.lock ./
+
+# Install dependencies before copying the full application
+RUN composer install --no-interaction --optimize-autoloader --no-dev
+
+# Copy the rest of the Laravel application
+COPY . .
 
 # Image configuration
 ENV COMPOSER_ALLOW_SUPERUSER=1
@@ -14,8 +20,6 @@ ENV RUN_SCRIPTS=1
 ENV APP_ENV=production
 ENV APP_DEBUG=false
 ENV LOG_CHANNEL=stderr
-
-RUN composer install --no-interaction --optimize-autoloader --no-dev
 
 EXPOSE 80
 

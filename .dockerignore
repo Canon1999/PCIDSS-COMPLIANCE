@@ -14,3 +14,4 @@ tests/
 *.sqlite
 *.sqlite-journal
 render.yaml
+pci-lite/
