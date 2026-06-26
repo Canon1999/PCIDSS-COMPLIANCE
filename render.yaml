@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: pci-lite-app
+    runtime: docker
+    repo: https://github.com/Canon1999/PCIDSS-COMPLIANCE
+    plan: free
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: false
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: RUN_MIGRATIONS
+        value: true

@@ -1,0 +1,16 @@
+.git
+.env
+.vscode
+node_modules/
+vendor/
+storage/logs/
+storage/framework/cache/
+storage/framework/sessions/
+storage/framework/views/
+tests/
+.idea/
+.DS_Store
+*.log
+*.sqlite
+*.sqlite-journal
+render.yaml
