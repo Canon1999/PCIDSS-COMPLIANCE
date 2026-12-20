@@ -1,0 +1,64 @@
+name: Phase 1 authentication tests
+
+on:
+  push:
+    branches:
+      - phase1/authentication
+
+permissions:
+  contents: read
+
+jobs:
+  laravel-tests:
+    name: Laravel tests (PHP 8.4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pci-lite
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - name: Check out exact branch revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PHP and Composer
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite3, pdo_sqlite
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: |
+          php --version
+          composer install --prefer-dist --no-interaction --no-progress
+          composer check-platform-reqs
+
+      - name: Configure disposable test environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force --no-interaction
+          php artisan config:clear
+
+      - name: Check PHP syntax
+        run: find app bootstrap config database routes tests -name '*.php' -print0 | xargs -0 -n 1 php -l
+
+      - name: Inspect route middleware
+        run: php artisan route:list -vv
+
+      - name: Run authentication regression tests
+        run: php artisan test --filter=AuthenticationTest
+
+      - name: Run full Laravel regression suite
+        run: php artisan test
