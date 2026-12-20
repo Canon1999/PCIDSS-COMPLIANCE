@@ -103,7 +103,7 @@ class RoleAuthorizationTest extends TestCase
     {
         [, $institution, $assessment, $control, $evidence] = $this->fixture();
         $actor = $this->member($institution, ['role' => $role]);
-        $this->actingAs($actor);
+        $this->actingAsVerified($actor);
 
         $parameters = match ($routeName) {
             'institutions.edit', 'institutions.update', 'institutions.destroy' => [$institution],
@@ -180,7 +180,7 @@ class RoleAuthorizationTest extends TestCase
     {
         [, $institution, $assessment, , $evidence] = $this->fixture();
         $actor = $this->member($institution, ['role' => 'assessor']);
-        $this->actingAs($actor)->post(route('evidence.store'), [
+        $this->actingAsVerified($actor)->post(route('evidence.store'), [
             'assessment_id' => $assessment->id, 'title' => 'Forged review',
             'evidence_type' => 'Document', 'file' => UploadedFile::fake()->createWithContent('new.txt', 'Synthetic'),
             'validated' => true, 'uploaded_by' => $evidence->uploaded_by,
@@ -196,7 +196,7 @@ class RoleAuthorizationTest extends TestCase
         foreach (['reviewer', 'administrator'] as $role) {
             $uploader->role = $role;
             $uploader->save();
-            $this->actingAs($uploader)->post(route('evidence.review', $evidence))->assertForbidden();
+            $this->actingAsVerified($uploader)->post(route('evidence.review', $evidence))->assertForbidden();
         }
         $this->assertFalse($evidence->fresh()->validated);
         $this->assertNull($evidence->fresh()->reviewed_by);
@@ -206,9 +206,9 @@ class RoleAuthorizationTest extends TestCase
     {
         [, $institution, , , $evidence] = $this->fixture();
         $reviewer = $this->member($institution, ['role' => 'reviewer']);
-        $this->actingAs($reviewer)->post(route('evidence.review', $evidence))->assertRedirect();
+        $this->actingAsVerified($reviewer)->post(route('evidence.review', $evidence))->assertRedirect();
         $reviewedAt = $evidence->fresh()->reviewed_at;
-        $this->actingAs($this->member($institution, ['role' => 'administrator']))
+        $this->actingAsVerified($this->member($institution, ['role' => 'administrator']))
             ->post(route('evidence.review', $evidence))->assertForbidden();
         $this->assertSame($reviewer->id, $evidence->fresh()->reviewed_by);
         $this->assertEquals($reviewedAt, $evidence->fresh()->reviewed_at);
@@ -222,7 +222,7 @@ class RoleAuthorizationTest extends TestCase
     {
         [, $institution, , , $evidence] = $this->fixture();
         Storage::disk('local')->delete($evidence->file_path);
-        $this->actingAs($this->member($institution, ['role' => 'reviewer']))
+        $this->actingAsVerified($this->member($institution, ['role' => 'reviewer']))
             ->get(route('evidence.download', $evidence))->assertNotFound();
         $this->post(route('evidence.review', $evidence))->assertNotFound();
         $this->assertFalse($evidence->fresh()->validated);
@@ -236,14 +236,14 @@ class RoleAuthorizationTest extends TestCase
         $this->assertSame('viewer', $user->role);
         $user->role = 'invalid-role';
         $user->save();
-        $this->actingAs($user)->get(route('dashboard'))->assertForbidden();
+        $this->actingAsVerified($user)->get(route('dashboard'))->assertForbidden();
         $this->post(route('logout'))->assertRedirect(route('login'));
     }
 
     public function test_viewer_interface_hides_writes_but_preserves_read_only_results(): void
     {
         [, $institution, $assessment] = $this->fixture();
-        $this->actingAs($this->member($institution, ['role' => 'viewer']))
+        $this->actingAsVerified($this->member($institution, ['role' => 'viewer']))
             ->get(route('dashboard'))->assertOk()->assertDontSee('New assessment');
         $this->get(route('assessments.show', $assessment))->assertOk()
             ->assertDontSee('Save results')->assertDontSee('Upload evidence')->assertSee('Not assessed');
@@ -285,12 +285,12 @@ class RoleAuthorizationTest extends TestCase
             'institution_id' => $institution->id, 'title' => 'Allowed change',
             'assessment_date' => '2026-01-15', 'status' => 'Draft',
         ];
-        $this->actingAs($actor)->patch(route('assessments.update', $assessment), $data)->assertRedirect();
+        $this->actingAsVerified($actor)->patch(route('assessments.update', $assessment), $data)->assertRedirect();
         $this->assertDatabaseHas('assessments', ['id' => $assessment->id, 'title' => 'Allowed change']);
         $actor->role = 'viewer';
         $actor->save();
         $data['title'] = 'Denied change';
-        $this->actingAs($actor->fresh())->patch(route('assessments.update', $assessment), $data)->assertForbidden();
+        $this->actingAsVerified($actor->fresh())->patch(route('assessments.update', $assessment), $data)->assertForbidden();
         $this->assertDatabaseHas('assessments', ['id' => $assessment->id, 'title' => 'Allowed change']);
     }
 

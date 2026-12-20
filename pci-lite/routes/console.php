@@ -95,8 +95,10 @@ Artisan::command('pci-lite:set-role {email} {role}', function () {
     }
 
     DB::transaction(function () use ($user, $role) {
+        $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
         $previous = Role::tryFrom($user->role ?? '');
         $user->role = $role->value;
+        $user->auth_version++;
         $user->save();
         app(SecurityAuditLog::class)->console('users.role_changed', subjectUserId: $user->id,
             previousRole: $previous, newRole: $role);
@@ -177,3 +179,57 @@ Artisan::command('pci-lite:audit {--limit=100}', function () {
 
     return 0;
 })->purpose('Read recent security audit records (trusted server operators only)');
+
+// Separate trusted operator channel; verify the person's identity before issuing/resetting MFA.
+Artisan::command('pci-lite:account {email} {action}', function () {
+    $email = Str::lower(trim((string) $this->argument('email')));
+    $action = (string) $this->argument('action');
+    $user = User::where('email', $email)->first();
+    $actions = ['enroll-mfa', 'reset-mfa', 'suspend', 'reactivate', 'revoke-sessions'];
+    if (! $user || ! in_array($action, $actions, true)) {
+        app(SecurityAuditLog::class)->console('account.rejected', outcome: 'denied', reason: 'invalid_input');
+        $this->error('Unknown account or action.');
+        return 1;
+    }
+    if (! $this->confirm("Confirm {$action} for {$user->email} after verifying authorization?")) {
+        app(SecurityAuditLog::class)->console('account.cancelled', subjectUserId: $user->id, outcome: 'denied', reason: 'cancelled');
+        return 1;
+    }
+    $result = DB::transaction(function () use ($user, $action) {
+        $fresh = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+        if (($action === 'enroll-mfa' && $fresh->mfa_secret !== null)
+            || (in_array($action, ['enroll-mfa', 'reset-mfa'], true) && $fresh->suspended_at !== null)) {
+            app(SecurityAuditLog::class)->console('account.rejected', subjectUserId: $fresh->id, outcome: 'denied', reason: 'invalid_state');
+            return [false, null];
+        }
+        $token = null;
+        if (in_array($action, ['enroll-mfa', 'reset-mfa'], true)) {
+            $token = bin2hex(random_bytes(32));
+            $fresh->mfa_secret = null;
+            $fresh->mfa_last_step = null;
+            $fresh->mfa_activation_hash = hash('sha256', $token);
+            $fresh->mfa_activation_expires_at = now()->addMinutes(15);
+            DB::table('mfa_recovery_codes')->where('user_id', $fresh->id)->delete();
+        } elseif ($action === 'suspend') {
+            $fresh->suspended_at = now();
+            $fresh->mfa_activation_hash = null;
+            $fresh->mfa_activation_expires_at = null;
+        } elseif ($action === 'reactivate') {
+            $fresh->suspended_at = null;
+        }
+        $fresh->auth_version++;
+        $fresh->save();
+        app(SecurityAuditLog::class)->console('account.'.$action, subjectUserId: $fresh->id);
+        return [true, $token];
+    });
+    if (! $result[0]) {
+        $this->error('Action not permitted in current account state.');
+        return 1;
+    }
+    if ($result[1] !== null) {
+        $this->warn('Deliver the one-time token via an independently verified secure channel. Do not log it.');
+        $this->line($result[1]);
+    }
+    $this->info('Account updated. Existing sessions are revoked.');
+    return 0;
+})->purpose('Manage account security after independent identity verification (trusted operator only)');

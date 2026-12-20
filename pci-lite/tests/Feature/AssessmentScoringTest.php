@@ -28,7 +28,7 @@ class AssessmentScoringTest extends TestCase
 
         $actor = User::factory()->create(['role' => 'assessor']);
         $actor->institutions()->attach($institution->id);
-        $response = $this->actingAs($actor)->post(route('assessments.store'), [
+        $response = $this->actingAsVerified($actor)->post(route('assessments.store'), [
             'institution_id' => $institution->id,
             'title' => 'Annual review',
             'assessment_date' => '2026-01-15',
@@ -98,7 +98,7 @@ class AssessmentScoringTest extends TestCase
 
         $actor = User::factory()->create(['role' => 'assessor']);
         $actor->institutions()->attach($institution->id);
-        $this->actingAs($actor)->post(route('assessments.results', $assessment), [
+        $this->actingAsVerified($actor)->post(route('assessments.results', $assessment), [
             'statuses' => [$control->id => 'Certified'],
         ])->assertSessionHasErrors('statuses.'.$control->id);
     }

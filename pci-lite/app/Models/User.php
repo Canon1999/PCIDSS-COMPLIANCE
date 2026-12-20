@@ -12,7 +12,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'mfa_secret', 'mfa_activation_hash', 'mfa_last_step', 'mfa_activation_expires_at', 'auth_version'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -36,6 +36,11 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'mfa_secret' => 'encrypted',
+            'auth_version' => 'integer',
+            'mfa_last_step' => 'integer',
+            'suspended_at' => 'datetime',
+            'mfa_activation_expires_at' => 'datetime',
         ];
     }
 }

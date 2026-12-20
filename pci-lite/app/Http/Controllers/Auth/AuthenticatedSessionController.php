@@ -4,7 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Services\SecurityAuditLog;
-use Throwable;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,8 +26,9 @@ class AuthenticatedSessionController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $audit = app(SecurityAuditLog::class);
+        $request->session()->forget('pending_mfa');
         try {
-            $response = $this->authenticate($request);
+            $user = $this->authenticate($request);
         } catch (ValidationException $exception) {
             $audit->web($request, 'auth.login', 'denied', $request->attributes->get('pci_lite_login_reason', 'login_rejected'),
                 httpStatus: $request->expectsJson() ? 422 : 302,
@@ -35,21 +37,17 @@ class AuthenticatedSessionController extends Controller
             throw $exception;
         }
 
-        try {
-            $audit->web($request, 'auth.login', httpStatus: $response->getStatusCode());
-        } catch (Throwable $exception) {
-            // Do not permit a new authenticated session when audit persistence failed.
-            Auth::guard('web')->logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-            throw $exception;
-        }
+        // Do not establish the authenticated guard until the second factor succeeds.
+        $audit->web($request, 'auth.password_verified', actor: $user, httpStatus: 302);
+        $request->session()->regenerate(true);
+        $request->session()->put('pending_mfa', [
+            'id' => $user->id, 'version' => $user->auth_version, 'issued' => now()->timestamp,
+        ]);
         $request->attributes->set('pci_lite_auth_audited', true);
-
-        return $response;
+        return redirect()->route($user->mfa_secret === null ? 'mfa.enroll' : 'mfa.challenge');
     }
 
-    private function authenticate(Request $request): RedirectResponse
+    private function authenticate(Request $request): User
     {
         // Limit all login submissions from a source, even malformed ones.
         $sourceKey = 'pci-lite:login:ip:'.hash('sha256', $request->ip() ?? 'unknown');
@@ -85,7 +83,7 @@ class AuthenticatedSessionController extends Controller
 
         // Serialize attempts for one account across workers where the cache supports locks.
         try {
-            Cache::lock($accountKey.':mutex', 15)->block(3, function () use ($accountKey, $lockoutKey, $credentials, $request) {
+            return Cache::lock($accountKey.':mutex', 15)->block(3, function () use ($accountKey, $lockoutKey, $credentials, $request) {
                 if (RateLimiter::tooManyAttempts($lockoutKey, 1) || RateLimiter::tooManyAttempts($accountKey, 10)) {
                     $request->attributes->set('pci_lite_login_reason', 'rate_limited');
                     throw ValidationException::withMessages([
@@ -93,7 +91,15 @@ class AuthenticatedSessionController extends Controller
                     ]);
                 }
 
-                if (! Auth::guard('web')->attempt($credentials, false)) {
+                $user = User::where('email', $credentials['email'])->first();
+                // Perform a password hash operation even for unknown accounts.
+                if ($user === null) {
+                    Hash::make(Str::random(32));
+                    $valid = false;
+                } else {
+                    $valid = Hash::check($credentials['password'], $user->password);
+                }
+                if (! $valid || $user->suspended_at !== null) {
                     RateLimiter::hit($accountKey, 1800);
 
                     // Start a full lockout window at the tenth failure.
@@ -107,6 +113,7 @@ class AuthenticatedSessionController extends Controller
                 }
 
                 RateLimiter::clear($accountKey);
+                return $user;
             });
         } catch (LockTimeoutException) {
             $request->attributes->set('pci_lite_login_reason', 'lock_timeout');
@@ -114,10 +121,6 @@ class AuthenticatedSessionController extends Controller
                 'email' => 'Unable to sign in. Try again later.',
             ]);
         }
-
-        $request->session()->regenerate();
-
-        return redirect()->intended(route('dashboard'));
     }
 
     public function destroy(Request $request): RedirectResponse

@@ -61,22 +61,23 @@ class SecurityAuditLogTest extends TestCase
     public function test_login_success_failure_and_logout_are_attributed_without_secrets(): void
     {
         $password = 'Synthetic-Password-2026';
-        $user = User::factory()->create(['email' => 'audit@example.test', 'password' => $password]);
+        $user = $this->enrolled(User::factory()->create(['email' => 'audit@example.test', 'password' => $password]));
         $this->postJson(route('login.store'), ['email' => $user->email, 'password' => 'Wrong-Synthetic-Secret'])->assertUnprocessable();
         $this->assertDatabaseHas('security_audit_logs', [
             'event' => 'auth.login', 'outcome' => 'denied', 'actor_id' => null, 'reason' => 'login_rejected',
         ]);
         $failed = $this->logs()->where('event', 'auth.login')->first();
         $this->assertSame(64, strlen($failed->account_fingerprint));
-        $this->post(route('login.store'), ['email' => $user->email, 'password' => $password])->assertRedirect(route('dashboard'));
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => $password])->assertRedirect(route('mfa.challenge'));
+        $this->post(route('mfa.verify'), ['method' => 'totp', 'code' => $this->currentCode($user)])->assertRedirect(route('dashboard'));
         $this->post(route('logout'))->assertRedirect(route('login'));
         foreach (['auth.login', 'auth.logout'] as $event) {
             $this->assertDatabaseHas('security_audit_logs', [
                 'event' => $event, 'outcome' => 'success', 'actor_id' => $user->id, 'origin' => 'web',
             ]);
         }
-        $this->assertSame(3, $this->logs()->count());
-        $this->assertSame(3, $this->logs()->distinct()->count('request_id'));
+        $this->assertSame(4, $this->logs()->count());
+        $this->assertSame(4, $this->logs()->distinct()->count('request_id'));
         $json = $this->logs()->get()->toJson();
         foreach ([$password, 'Wrong-Synthetic-Secret', $user->email, $user->getRawOriginal('password')] as $secret) {
             $this->assertStringNotContainsString($secret, $json);
@@ -106,7 +107,7 @@ class SecurityAuditLogTest extends TestCase
             'event' => 'assessments.show', 'outcome' => 'denied', 'actor_id' => null,
             'reason' => 'authentication_required', 'institution_id' => null,
         ]);
-        $this->actingAs($actor)->get(route('evidence.download', $evidence))->assertForbidden();
+        $this->actingAsVerified($actor)->get(route('evidence.download', $evidence))->assertForbidden();
         $this->assertDatabaseHas('security_audit_logs', [
             'event' => 'evidence.download', 'outcome' => 'denied', 'actor_id' => $actor->id,
             'reason' => 'permission_denied', 'resource_id' => $evidence->id, 'http_status' => 403,
@@ -138,7 +139,7 @@ class SecurityAuditLogTest extends TestCase
         $record = match ($type) {
             'institution' => $bank, 'assessment' => $assessment, 'evidence' => $evidence, default => null,
         };
-        $this->actingAs($actor)->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])
+        $this->actingAsVerified($actor)->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])
             ->get(route($route, $record ? [$record] : []), ['X-Request-ID' => 'forged-client-id'])->assertOk();
         $this->assertDatabaseHas('security_audit_logs', [
             'event' => $route, 'outcome' => 'success', 'actor_id' => $actor->id,
@@ -178,7 +179,7 @@ class SecurityAuditLogTest extends TestCase
             'evidence.store' => ['assessment_id' => $assessment->id, 'title' => 'New evidence', 'evidence_type' => 'Document', 'file' => UploadedFile::fake()->createWithContent('private-note-marker.txt', 'private-file-content')],
             default => [],
         };
-        $this->actingAs($actor);
+        $this->actingAsVerified($actor);
         $url = route($route, $isCreate ? [] : [$record]);
         (match ($method) {
             'POST' => $this->post($url, $payload),
@@ -220,11 +221,11 @@ class SecurityAuditLogTest extends TestCase
             $this->assertDatabaseHas('security_audit_logs', ['event' => $event, 'subject_user_id' => $actor->id, 'institution_id' => $bank->id]);
         }
         $this->assertDatabaseHas('security_audit_logs', ['event' => 'audit.read', 'origin' => 'cli']);
-        $this->actingAs($actor->fresh())->get('/audit')->assertNotFound();
+        $this->actingAsVerified($actor->fresh())->get('/audit')->assertNotFound();
         $this->post('/audit')->assertNotFound();
         $admin = User::factory()->create(['role' => 'administrator']);
         $admin->institutions()->attach($bank->id);
-        $this->actingAs($admin)->get('/audit')->assertNotFound();
+        $this->actingAsVerified($admin)->get('/audit')->assertNotFound();
     }
 
     public function test_operator_provisioning_records_subject_but_not_password_and_rejection_is_logged(): void
@@ -248,7 +249,7 @@ class SecurityAuditLogTest extends TestCase
     public function test_audit_rows_reject_update_and_delete_even_through_query_builder(): void
     {
         [$actor] = $this->fixture();
-        $this->actingAs($actor)->get(route('dashboard'))->assertOk();
+        $this->actingAsVerified($actor)->get(route('dashboard'))->assertOk();
         foreach (['update', 'delete'] as $operation) {
             try {
                 $query = $this->logs()->where('event', 'dashboard');
@@ -281,7 +282,7 @@ class SecurityAuditLogTest extends TestCase
         [$actor, $bank, $assessment, $evidence] = $this->fixture();
         // Synthetic SQLite outage, no real audit data is destroyed.
         DB::unprepared("CREATE TRIGGER test_audit_outage BEFORE INSERT ON security_audit_logs BEGIN SELECT RAISE(ABORT, 'Synthetic audit outage'); END");
-        $this->actingAs($actor)->patchJson(route('assessments.update', $assessment), [
+        $this->actingAsVerified($actor)->patchJson(route('assessments.update', $assessment), [
             'title' => 'Unlogged update', 'assessment_date' => '2026-01-15', 'status' => 'Draft',
         ])->assertStatus(503);
         $this->assertDatabaseHas('assessments', ['id' => $assessment->id, 'title' => 'Synthetic assessment']);

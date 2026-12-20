@@ -16,6 +16,6 @@ class ExampleTest extends TestCase
 
         $response->assertRedirect('/dashboard');
         $this->get('/dashboard')->assertRedirect(route('login'));
-        $this->actingAs(User::factory()->create())->get('/dashboard')->assertOk()->assertSee('Overview');
+        $this->actingAsVerified(User::factory()->create())->get('/dashboard')->assertOk()->assertSee('Overview');
     }
 }

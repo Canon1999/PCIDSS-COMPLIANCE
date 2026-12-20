@@ -2,6 +2,9 @@
 
 use App\Http\Controllers\AssessmentController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\MfaController;
+use App\Http\Middleware\EnsureVerifiedSession;
+use App\Http\Middleware\RequireRecentFactor;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EvidenceController;
 use App\Http\Controllers\InstitutionController;
@@ -13,11 +16,22 @@ Route::get('/', fn () => redirect()->route('dashboard'));
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
+    Route::middleware(PrivateWorkspaceResponse::class)->group(function () {
+        Route::get('/mfa/challenge', [MfaController::class, 'challenge'])->name('mfa.challenge');
+        Route::post('/mfa/challenge', [MfaController::class, 'verify'])->name('mfa.verify');
+        Route::get('/mfa/enroll', [MfaController::class, 'enroll'])->name('mfa.enroll');
+        Route::post('/mfa/activate', [MfaController::class, 'activate'])->name('mfa.activate');
+        Route::post('/mfa/confirm', [MfaController::class, 'confirm'])->name('mfa.confirm');
+    });
 });
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
-    Route::middleware(['can:workspace.view', PrivateWorkspaceResponse::class])->group(function () {
+    Route::middleware([EnsureVerifiedSession::class, PrivateWorkspaceResponse::class])->group(function () {
+        Route::get('/security/verify', [MfaController::class, 'stepUp'])->name('mfa.stepup');
+        Route::post('/security/verify', [MfaController::class, 'reverify'])->name('mfa.reverify');
+    });
+    Route::middleware([EnsureVerifiedSession::class, 'can:workspace.view', PrivateWorkspaceResponse::class])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
         Route::get('/institutions', [InstitutionController::class, 'index'])->name('institutions.index');
@@ -26,7 +40,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/institutions', [InstitutionController::class, 'store'])->name('institutions.store');
             Route::get('/institutions/{institution}/edit', [InstitutionController::class, 'edit'])->name('institutions.edit');
             Route::match(['put', 'patch'], '/institutions/{institution}', [InstitutionController::class, 'update'])->name('institutions.update');
-            Route::delete('/institutions/{institution}', [InstitutionController::class, 'destroy'])->name('institutions.destroy');
+            Route::delete('/institutions/{institution}', [InstitutionController::class, 'destroy'])->middleware(RequireRecentFactor::class)->name('institutions.destroy');
         });
 
         Route::get('/assessments', [AssessmentController::class, 'index'])->name('assessments.index');
@@ -38,19 +52,19 @@ Route::middleware('auth')->group(function () {
             Route::post('/assessments/{assessment}/results', [AssessmentController::class, 'saveResults'])->name('assessments.results');
         });
         Route::get('/assessments/{assessment}', [AssessmentController::class, 'show'])->name('assessments.show');
-        Route::delete('/assessments/{assessment}', [AssessmentController::class, 'destroy'])->middleware('can:assessments.delete')->name('assessments.destroy');
+        Route::delete('/assessments/{assessment}', [AssessmentController::class, 'destroy'])->middleware(['can:assessments.delete', RequireRecentFactor::class])->name('assessments.destroy');
 
         Route::get('/evidence', [EvidenceController::class, 'index'])->name('evidence.index');
         Route::middleware('can:evidence.upload')->group(function () {
             Route::get('/evidence/create', [EvidenceController::class, 'create'])->name('evidence.create');
             Route::post('/evidence', [EvidenceController::class, 'store'])->name('evidence.store');
         });
-        Route::get('/evidence/{evidence}/download', [EvidenceController::class, 'download'])->middleware('can:evidence.download')->name('evidence.download');
-        Route::post('/evidence/{evidence}/review', [EvidenceController::class, 'review'])->middleware('can:evidence.review,evidence')->name('evidence.review');
-        Route::delete('/evidence/{evidence}', [EvidenceController::class, 'destroy'])->middleware('can:evidence.delete')->name('evidence.destroy');
+        Route::get('/evidence/{evidence}/download', [EvidenceController::class, 'download'])->middleware(['can:evidence.download', RequireRecentFactor::class])->name('evidence.download');
+        Route::post('/evidence/{evidence}/review', [EvidenceController::class, 'review'])->middleware(['can:evidence.review,evidence', RequireRecentFactor::class])->name('evidence.review');
+        Route::delete('/evidence/{evidence}', [EvidenceController::class, 'destroy'])->middleware(['can:evidence.delete', RequireRecentFactor::class])->name('evidence.destroy');
 
         Route::get('/reports/{assessment}', [ReportController::class, 'summary'])->name('reports.summary');
-        Route::get('/reports/{assessment}/csv', [ReportController::class, 'csv'])->middleware('can:reports.export')->name('reports.csv');
+        Route::get('/reports/{assessment}/csv', [ReportController::class, 'csv'])->middleware(['can:reports.export', RequireRecentFactor::class])->name('reports.csv');
     });
 });
 

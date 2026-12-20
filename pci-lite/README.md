@@ -15,13 +15,14 @@ cp .env.example .env
 php artisan key:generate
 php artisan migrate --seed
 php artisan pci-lite:create-user you@example.test --role=administrator
+php artisan pci-lite:account you@example.test enroll-mfa
 php artisan pci-lite:institutions
 # Replace 1 with the intended demo institution ID from the list.
 php artisan pci-lite:membership you@example.test 1 grant
 php artisan serve
 ```
 
-The create-user command prompts for a name and hidden password/confirmation. Use a unique strong password, not a demo password. Open [http://localhost:8000](http://localhost:8000) and sign in using your newly provisioned account. SQLite is the local default, so no database server is needed. Seed records are demonstration data and can be created again safely with `php artisan db:seed`.
+The create-user command prompts for a name and hidden password/confirmation. Use a unique strong password, not a demo password. Open [http://localhost:8000](http://localhost:8000), sign in with your newly provisioned account, activate MFA using the one-time token and verify the authenticator code. Save the displayed recovery codes offline. SQLite is the local default, so no database server is needed. Seed records are demonstration data and can be created again safely with `php artisan db:seed`.
 
 Run tests with `php artisan test`.
 
@@ -48,13 +49,13 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for architecture decisions, s
 
 ## Security and scope
 
-This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session authentication and Phase 2 adds global role-based authorization. Phase 3 introduces explicit institution membership for institution-owned records, including reports and evidence. Phase 4 introduces structured application audit events and append-only database triggers. MFA, recovery, account disablement, centralized log retention/review, malware scanning, and production file delivery remain unimplemented. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
+This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session authentication and Phase 2 adds global role-based authorization. Phase 3 introduces explicit institution membership for institution-owned records, including reports and evidence. Phase 4 introduces structured application audit events and append-only database triggers. Phase 5 adds required TOTP MFA, recovery codes, suspension, and session revocation. Password recovery, centralized log retention/review, malware scanning, and production file delivery remain unimplemented. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
 
 ### Authentication configuration
 
 Database-backed sessions default to 15 minutes of inactivity, encrypted payloads, HttpOnly and SameSite=Lax cookies. On local HTTP, keep SESSION_SECURE_COOKIE=false; on HTTPS deployments set it to true. Existing .env files must be updated explicitly, followed by php artisan config:clear (or config:cache in deployment). Keep APP_KEY stable and secret. The login limiter requires a shared cache with atomic locks in multi-worker deployments; the database cache is the demo default.
 
-There is deliberately no public registration, password-reset endpoint, or remember-me feature. The console account command is intended for a trusted local operator. Hosted provisioning, real email verification, password recovery, disabled accounts and MFA are later phases. Review runtime cookie and session behavior separately from PHPUnit feature tests.
+There is deliberately no public registration, password-reset endpoint, or remember-me feature. The console account command is intended for a trusted local operator. Hosted provisioning, real email verification and password recovery are later phases. Phase 5 requires MFA and supports account suspension. Review runtime cookie and session behavior separately from PHPUnit feature tests.
 
 ### Phase 2: role-based access
 
@@ -108,3 +109,31 @@ Audit records contain UTC time, event/outcome, actor/role or CLI effective UID w
 If audit insertion fails, the app logs a generic critical diagnostic, refuses new logins and protected successful reads, rolls back audited database mutations, and still invalidates logout sessions. File cleanup after failed uploads or database deletion is best-effort; orphaned private files require a separate operational process.
 
 This is a security-focused MVP, not a tamper-proof audit service. Deploy centralized off-host append-only logging and alerting, automatic review and approved retention/archival, clock synchronization, disk-capacity monitoring and per-person operator accounts before relying on real audit material. Configure trusted proxies and database UTC time appropriately. The current automated workflow uses SQLite; exercise triggers and failure modes against your production database too.
+
+### Phase 5: mandatory multi-factor authentication and account security
+
+Apply migrations before serving the app. Existing users are deliberately unenrolled, and old sessions are denied. Every role must set up MFA before using business routes. There is no password-only exception, even for administrators.
+
+Trusted operator (independently verify the person's identity and authorization before enrollment/reset):
+```bash
+php artisan pci-lite:account you@example.test enroll-mfa
+php artisan pci-lite:account you@example.test suspend
+php artisan pci-lite:account you@example.test reactivate
+php artisan pci-lite:account you@example.test revoke-sessions
+php artisan pci-lite:account you@example.test reset-mfa
+```
+Only enrollment/reset prints a randomly generated one-time activation token; deliver it through a pre-established, independently verified secure channel. Do not paste it into issue trackers, CI logs, or chat. Tokens expire in 15 minutes. Reset invalidates previous factors/recovery codes and revokes sessions. Suspension denies sign-in and later requests; reactivation does not restore previous sessions. Role changes revoke sessions too. A trusted operator must issue a new activation token if enrollment is interrupted after token consumption.
+
+After a correct password, the browser holds a pending session for up to five minutes but is still a guest. An unenrolled user submits the activation token, manually adds the displayed Base32 setup key to an authenticator (SHA-1, six digits, 30 seconds), and confirms the current code. Eight single-use recovery codes are displayed once; save them securely. Enrolled users submit an authenticator code or recovery code after the password step. A recovery code does not satisfy recent-TOTP checks for sensitive actions.
+
+TOTP secrets are encrypted with Laravel APP_KEY; activation/recovery values are random high-entropy values stored as hashes. Current and immediately prior TOTP steps are accepted; atomically record the last verified step to prevent reuse. Per-account MFA attempts are limited to five per five minutes across source IPs and pending sessions. A successful factor verification clears the counter. Phase 1 password limits remain. Use a cache backend with atomic increments/locks shared by every application worker. Keep clocks synchronized and avoid sharing authenticator keys.
+
+Sensitive operations (institution/assessment/evidence deletion, evidence download/review and CSV export) require a TOTP verified within five minutes. If denied, open **Security verification**, enter your password and a fresh TOTP, then retry the operation; an old code or recovery code cannot satisfy step-up. No automatic replay of original requests. Logout remains available. Session version and active account status are rechecked with the current database user before business route binding/permissions; revocation affects subsequent requests, not work already in flight or downloaded data.
+
+Audit events record password verification, successful/failed MFA, recovery use, enrollment, lifecycle operations, step-up and revoked sessions without factor values. Business access logs remain separate. Never use real payment data in the MVP. Protect APP_KEY and session storage, use HTTPS, configure trusted proxies, set APP_DEBUG=false and prevent response/POST-body capture in monitoring tools. TOTP is not phishing-resistant. This self-contained RFC 6238 implementation and operator reset procedures require independent review before production; consider audited MFA libraries or a managed identity provider with passkeys/WebAuthn, password recovery, unique named support operators, notification and verified reset policy. No self-service factor replacement or password reset is implemented.
+
+```bash
+php artisan test --filter=TotpTest
+php artisan test --filter=AccountSecurityTest
+php artisan test
+```

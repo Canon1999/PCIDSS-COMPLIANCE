@@ -7,6 +7,7 @@ on:
       - phase2/role-based-access-control
       - phase3/institution-isolation
       - phase4/security-audit-logging
+      - phase5/account-security-mfa
 
 permissions:
   contents: read
@@ -71,6 +72,12 @@ jobs:
 
       - name: Run security audit logging tests
         run: php artisan test --filter=SecurityAuditLogTest
+
+      - name: Run TOTP algorithm vectors
+        run: php artisan test --filter=TotpTest
+
+      - name: Run MFA and account security tests
+        run: php artisan test --filter=AccountSecurityTest
 
       - name: Run full Laravel regression suite
         run: php artisan test

@@ -82,7 +82,7 @@ class InstitutionIsolationTest extends TestCase
     {
         [, [$alpha, $assessmentA], [$beta, $assessmentB]] = $this->fixture();
         $actor = $this->member($alpha, $role);
-        $this->actingAs($actor);
+        $this->actingAsVerified($actor);
         $dash = $this->get(route('dashboard'))->assertOk()
             ->assertSee('Bank Alpha')->assertDontSee('Bank Beta')
             ->assertSee('Assessment Alpha')->assertDontSee('Assessment Beta')
@@ -139,7 +139,7 @@ class InstitutionIsolationTest extends TestCase
     ): void {
         [$control, [$alpha], [$beta, $assessment, $evidence]] = $this->fixture();
         $actor = $this->member($alpha, $role);
-        $this->actingAs($actor);
+        $this->actingAsVerified($actor);
         $record = match ($model) {
             'institution' => $beta,
             'assessment' => $assessment,
@@ -172,7 +172,7 @@ class InstitutionIsolationTest extends TestCase
     {
         [, [$alpha, $assessmentA], [$beta, $assessmentB]] = $this->fixture();
         $actor = $this->member($alpha, 'assessor');
-        $this->actingAs($actor);
+        $this->actingAsVerified($actor);
         $this->get(route('assessments.create'))->assertOk()->assertSee('Bank Alpha')->assertDontSee('Bank Beta');
         $this->get(route('evidence.create', ['assessment_id' => $assessmentB->id]))
             ->assertOk()->assertSee('Assessment Alpha')->assertDontSee('Assessment Beta');
@@ -206,7 +206,7 @@ class InstitutionIsolationTest extends TestCase
         [, [$alpha, $assessmentA], [$beta]] = $this->fixture();
         $actor = $this->member($alpha, 'administrator');
         $actor->institutions()->attach($beta->id);
-        $this->actingAs($actor);
+        $this->actingAsVerified($actor);
         $this->get(route('assessments.edit', $assessmentA))->assertOk()->assertSee('Institution (fixed)')
             ->assertDontSee('Bank Beta');
         $this->patchJson(route('assessments.update', $assessmentA), [
@@ -224,7 +224,7 @@ class InstitutionIsolationTest extends TestCase
     {
         [, [$alpha, $assessmentA], [$beta, $assessmentB, $evidenceB]] = $this->fixture();
         $actor = $this->member($alpha, 'reviewer');
-        $this->actingAs($actor);
+        $this->actingAsVerified($actor);
         $this->get(route('assessments.show', $assessmentA))->assertOk();
         $this->get(route('reports.csv', $assessmentB))->assertNotFound();
         $actor->institutions()->attach($beta->id);
@@ -246,7 +246,7 @@ class InstitutionIsolationTest extends TestCase
         [, [$alpha, $assessmentA], [$beta]] = $this->fixture();
         $admin = User::factory()->create(['role' => 'administrator']);
         $other = User::factory()->create(['role' => 'administrator']);
-        $this->actingAs($admin)->get(route('dashboard'))->assertOk()->assertViewHas('institutions', 0);
+        $this->actingAsVerified($admin)->get(route('dashboard'))->assertOk()->assertViewHas('institutions', 0);
         $this->get(route('assessments.show', $assessmentA))->assertNotFound();
         $this->get(route('institutions.edit', $alpha))->assertNotFound();
         $this->post(route('institutions.store'), ['name' => 'Bank Gamma', 'institution_type' => 'Bank', 'status' => 'Active'])->assertRedirect();
@@ -254,7 +254,7 @@ class InstitutionIsolationTest extends TestCase
         $this->assertDatabaseHas('institution_user', ['institution_id' => $gamma->id, 'user_id' => $admin->id]);
         $this->assertDatabaseMissing('institution_user', ['institution_id' => $gamma->id, 'user_id' => $other->id]);
         $this->get(route('institutions.edit', $gamma))->assertOk();
-        $this->actingAs($other)->get(route('institutions.edit', $gamma))->assertNotFound();
+        $this->actingAsVerified($other)->get(route('institutions.edit', $gamma))->assertNotFound();
     }
 
     public function test_membership_operator_commands_grant_and_revoke_idempotently(): void
@@ -269,7 +269,7 @@ class InstitutionIsolationTest extends TestCase
             $this->artisan('pci-lite:membership', $args)->expectsConfirmation($prompt, 'yes')->assertSuccessful();
         }
         $this->assertSame(1, $actor->institutions()->count());
-        $this->actingAs($actor)->get(route('assessments.show', $assessmentA))->assertOk();
+        $this->actingAsVerified($actor)->get(route('assessments.show', $assessmentA))->assertOk();
         $args['action'] = 'revoke';
         $this->artisan('pci-lite:membership', $args)
             ->expectsConfirmation("Revoke {$actor->email} access to institution #{$alpha->id} ({$alpha->name})?", 'yes')->assertSuccessful();
@@ -282,7 +282,7 @@ class InstitutionIsolationTest extends TestCase
     {
         [, [$alpha, $assessmentA, $evidenceA]] = $this->fixture();
         $user = User::factory()->create(['role' => 'reviewer']);
-        $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertViewHas('institutions', 0)
+        $this->actingAsVerified($user)->get(route('dashboard'))->assertOk()->assertViewHas('institutions', 0)
             ->assertViewHas('average', 0);
         $this->get(route('assessments.index'))->assertViewHas('assessments', fn ($page) => $page->total() === 0);
         $this->get(route('evidence.download', $evidenceA))->assertNotFound();

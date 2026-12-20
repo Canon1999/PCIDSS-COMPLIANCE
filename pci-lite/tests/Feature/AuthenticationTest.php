@@ -33,6 +33,7 @@ class AuthenticationTest extends TestCase
         foreach ($businessRoutes as $route) {
             $this->assertContains('auth', $route->gatherMiddleware(), $route->getName());
             $this->assertContains('can:workspace.view', $route->gatherMiddleware(), $route->getName());
+            $this->assertContains(\App\Http\Middleware\EnsureVerifiedSession::class, $route->gatherMiddleware(), $route->getName());
         }
     }
 
@@ -72,7 +73,7 @@ class AuthenticationTest extends TestCase
     public function test_valid_credentials_authenticate_and_regenerate_session(): void
     {
         $password = 'Synthetic-Test-Password-2026';
-        $user = User::factory()->create(['email' => 'member@example.test', 'password' => $password]);
+        $user = $this->enrolled(User::factory()->create(['email' => 'member@example.test', 'password' => $password]));
         $this->assertNotSame($password, $user->getRawOriginal('password'));
         $this->assertTrue(Hash::check($password, $user->getRawOriginal('password')));
 
@@ -83,7 +84,9 @@ class AuthenticationTest extends TestCase
             'email' => 'MEMBER@example.test', 'password' => $password,
         ]);
 
-        $response->assertRedirect(route('dashboard'));
+        $response->assertRedirect(route('mfa.challenge'));
+        $this->assertGuest('web');
+        $this->post(route('mfa.verify'), ['method' => 'totp', 'code' => $this->currentCode($user)])->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertNotSame($oldId, session()->getId());
         $this->get('/dashboard')->assertOk()->assertSee('Overview');
@@ -107,7 +110,7 @@ class AuthenticationTest extends TestCase
     {
         $email = 'locked@example.test';
         $password = 'Synthetic-Test-Password-2026';
-        User::factory()->create(['email' => $email, 'password' => $password]);
+        $user = $this->enrolled(User::factory()->create(['email' => $email, 'password' => $password]));
         for ($i = 0; $i < 10; $i++) {
             $this->post(route('login.store'), [
                 'email' => $email, 'password' => 'Wrong-Synthetic-Password-9',
@@ -121,7 +124,8 @@ class AuthenticationTest extends TestCase
 
         $this->travel(31)->minutes();
         $this->post(route('login.store'), ['email' => $email, 'password' => $password])
-            ->assertRedirect(route('dashboard'));
+            ->assertRedirect(route('mfa.challenge'));
+        $this->post(route('mfa.verify'), ['method' => 'totp', 'code' => $this->currentCode($user)])->assertRedirect(route('dashboard'));
         $this->assertAuthenticated('web');
     }
 
@@ -172,7 +176,7 @@ class AuthenticationTest extends TestCase
     public function test_logout_requires_post_and_invalidates_session(): void
     {
         $user = User::factory()->create();
-        $this->actingAs($user, 'web')->withSession(['test_marker' => true]);
+        $this->actingAsVerified($user, 'web')->withSession(['test_marker' => true]);
         $oldId = session()->getId();
         $oldToken = session()->token();
 

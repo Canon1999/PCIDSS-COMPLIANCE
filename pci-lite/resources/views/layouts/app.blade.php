@@ -38,6 +38,7 @@
             <a href="{{ route('institutions.index') }}" class="{{ request()->routeIs('institutions.*') ? 'active' : '' }}">Institutions</a>
             <a href="{{ route('assessments.index') }}" class="{{ request()->routeIs('assessments.*') ? 'active' : '' }}">Assessments</a>
             <a href="{{ route('evidence.index') }}" class="{{ request()->routeIs('evidence.*') ? 'active' : '' }}">Evidence library</a>
+            <a href="{{ route('mfa.stepup') }}">Security verification</a>
         </nav>
         @auth
             <div style="margin:30px 12px 0;border-top:1px solid #345146;padding-top:16px">

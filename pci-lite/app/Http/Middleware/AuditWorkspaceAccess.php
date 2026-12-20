@@ -18,16 +18,17 @@ class AuditWorkspaceAccess
         $response = $next($request);
         $name = $request->route()?->getName();
 
-        if (! is_string($name) || ! preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|reports\.|login\.store$|logout$)/', $name)) {
+        if (! is_string($name) || ! preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|reports\.|login\.store$|logout$|mfa\.)/', $name)) {
             return $response;
         }
 
         $status = $response->getStatusCode();
-        $authRoute = in_array($name, ['login.store', 'logout'], true);
+        $authRoute = in_array($name, ['login.store', 'logout'], true) || str_starts_with($name, 'mfa.');
         if ($authRoute && $request->attributes->get('pci_lite_auth_audited')) {
             return $response;
         }
-        $guestRedirect = $name !== 'login.store' && $status === 302 && $request->user() === null;
+        $guestRedirect = ($name === 'logout' || ! $authRoute || in_array($name, ['mfa.stepup', 'mfa.reverify'], true))
+            && $status === 302 && $request->user() === null;
         $validation = ($response->exception ?? null) instanceof ValidationException;
         // Login validation is recorded explicitly by the login controller.
         $failure = in_array($status, [401, 403, 404, 409, 419, 422, 429, 500], true)
@@ -45,6 +46,7 @@ class AuditWorkspaceAccess
             $status === 500 ? 'failure' : ($failure ? 'denied' : 'success'),
             $failure ? match (true) {
                 $guestRedirect, $status === 401 => 'authentication_required',
+                $status === 403 && $request->attributes->get('pci_lite_stepup_required') => 'step_up_required',
                 $status === 403 => 'permission_denied',
                 $status === 404 => 'missing_or_hidden',
                 $status === 409 => 'conflict',
