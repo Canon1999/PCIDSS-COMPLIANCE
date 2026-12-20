@@ -19,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(\App\Services\EvidenceScanner::class, \App\Services\ClamAvScanner::class);
     }
 
     /**
@@ -53,6 +53,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define(Permission::ReviewEvidence->value, fn (User $user, Evidence $evidence): bool =>
             Role::permits($user->role, Permission::ReviewEvidence)
             && Evidence::visibleTo($user)->whereKey($evidence->getKey())->exists()
+            && $evidence->available()
             && $evidence->uploaded_by !== null
             && (int) $evidence->uploaded_by !== (int) $user->getKey()
             && $evidence->reviewed_at === null

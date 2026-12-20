@@ -34,6 +34,6 @@
 </form>
 @endcan
 @if($assessment->evidence->isNotEmpty())
-<section class="card" style="margin-top:20px"><div class="section-head"><h2>Evidence files</h2><a href="{{ route('evidence.index') }}">Evidence library</a></div><table><thead><tr><th>Title</th><th>Control</th><th>Type</th><th>Uploaded</th></tr></thead><tbody>@foreach($assessment->evidence as $item)<tr><td>{{ $item->title }}</td><td>{{ $item->control?->control_code ?? 'General' }}</td><td>{{ $item->evidence_type }}</td><td>{{ $item->created_at->format('M j, Y') }}</td></tr>@endforeach</tbody></table></section>
+<section class="card" style="margin-top:20px"><div class="section-head"><h2>Evidence files</h2><a href="{{ route('evidence.index') }}">Evidence library</a></div><table><thead><tr><th>Title</th><th>Control</th><th>Type</th><th>Uploaded</th></tr></thead><tbody>@foreach($assessment->evidence as $item)<tr><td>{{ $item->title }} · v{{ $item->version_number }} ({{ $item->purged_at ? "purged" : ($item->retired_at ? "retired" : $item->scan_status) }})</td><td>{{ $item->control?->control_code ?? 'General' }}</td><td>{{ $item->evidence_type }}</td><td>{{ $item->created_at->format('M j, Y') }}</td></tr>@endforeach</tbody></table></section>
 @endif
 @endsection

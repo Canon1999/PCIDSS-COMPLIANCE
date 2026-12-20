@@ -39,15 +39,15 @@ class InstitutionIsolationTest extends TestCase
         ]);
         $uploader = User::factory()->create(['role' => 'assessor']);
         $uploader->institutions()->attach($institution->id);
-        Storage::disk('local')->put("evidence/$label.txt", "Private file $label");
         $evidence = new Evidence([
             'assessment_id' => $assessment->id, 'pci_control_id' => $control->id,
             'title' => "Evidence $label", 'file_name' => "$label.txt",
-            'file_path' => "evidence/$label.txt", 'evidence_type' => 'Document',
+            'file_path' => "evidence/$label.enc", 'evidence_type' => 'Document',
         ]);
         $evidence->uploaded_by = $uploader->id;
         $evidence->validated = false;
         $evidence->save();
+        $this->sealEvidence($evidence, "Private file $label");
 
         return [$institution, $assessment, $evidence];
     }
@@ -163,7 +163,7 @@ class InstitutionIsolationTest extends TestCase
             'assessment_id' => $assessment->id, 'status' => 'Non-compliant', 'notes' => 'Private notes Beta',
         ]);
         $this->assertDatabaseHas('evidence', ['id' => $evidence->id, 'validated' => false, 'reviewed_by' => null]);
-        Storage::disk('local')->assertExists('evidence/Beta.txt');
+        Storage::disk('local')->assertExists('evidence/Beta.enc');
         $this->assertDatabaseCount('evidence', 2);
         $this->assertCount(2, Storage::disk('local')->allFiles());
     }
@@ -287,7 +287,7 @@ class InstitutionIsolationTest extends TestCase
         $this->get(route('assessments.index'))->assertViewHas('assessments', fn ($page) => $page->total() === 0);
         $this->get(route('evidence.download', $evidenceA))->assertNotFound();
         $user->institutions()->attach($alpha->id);
-        $this->get('/storage/evidence/Alpha.txt')->assertNotFound();
+        $this->get('/storage/evidence/Alpha.enc')->assertNotFound();
         $this->assertFalse(config('filesystems.disks.local.serve'));
         $this->get(route('assessments.show', 'not-a-number'))->assertNotFound();
     }

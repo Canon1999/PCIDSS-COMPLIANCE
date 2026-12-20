@@ -77,15 +77,15 @@ class RoleAuthorizationTest extends TestCase
             'requirement_number' => 1, 'control_code' => 'R01-D01',
             'title' => 'Demo control', 'description' => 'Synthetic', 'category' => 'Network',
         ]);
-        Storage::disk('local')->put('evidence/proof.txt', 'Synthetic evidence');
         $evidence = new Evidence([
             'assessment_id' => $assessment->id, 'pci_control_id' => $control->id,
-            'title' => 'Proof', 'file_name' => 'proof.txt', 'file_path' => 'evidence/proof.txt',
+            'title' => 'Proof', 'file_name' => 'proof.txt', 'file_path' => 'evidence/proof.enc',
             'evidence_type' => 'Document',
         ]);
         $evidence->uploaded_by = $uploader->id;
         $evidence->validated = false;
         $evidence->save();
+        $this->sealEvidence($evidence, "Synthetic evidence");
 
         return [$uploader, $institution, $assessment, $control, $evidence];
     }
@@ -105,6 +105,14 @@ class RoleAuthorizationTest extends TestCase
         $actor = $this->member($institution, ['role' => $role]);
         $this->actingAsVerified($actor);
 
+        if ($allowed && $routeName === 'institutions.destroy') {
+            $institution = Institution::create(['name' => 'Empty bank', 'institution_type' => 'Bank', 'status' => 'Active']);
+            $actor->institutions()->attach($institution->id);
+        }
+        if ($allowed && $routeName === 'assessments.destroy') {
+            $assessment = Assessment::create(['institution_id' => $institution->id, 'title' => 'Empty assessment',
+                'assessment_date' => '2026-01-15', 'status' => 'Draft']);
+        }
         $parameters = match ($routeName) {
             'institutions.edit', 'institutions.update', 'institutions.destroy' => [$institution],
             'assessments.show', 'assessments.edit', 'assessments.update', 'assessments.results',
@@ -144,7 +152,7 @@ class RoleAuthorizationTest extends TestCase
             $this->assertDatabaseHas('institutions', ['id' => $institution->id, 'name' => 'Demo Bank']);
             $this->assertDatabaseHas('assessments', ['id' => $assessment->id, 'title' => 'Original assessment']);
             $this->assertDatabaseHas('evidence', ['id' => $evidence->id, 'validated' => false, 'reviewed_by' => null]);
-            Storage::disk('local')->assertExists('evidence/proof.txt');
+            Storage::disk('local')->assertExists('evidence/proof.enc');
             $this->assertCount(1, Storage::disk('local')->allFiles());
             return;
         }
@@ -165,11 +173,12 @@ class RoleAuthorizationTest extends TestCase
             'assessments.destroy' => $this->assertDatabaseMissing('assessments', ['id' => $assessment->id]),
             'evidence.store' => $this->assertDatabaseHas('evidence', ['title' => 'New proof', 'uploaded_by' => $actor->id, 'validated' => false]),
             'evidence.review' => $this->assertDatabaseHas('evidence', ['id' => $evidence->id, 'reviewed_by' => $actor->id, 'validated' => true]),
-            'evidence.destroy' => $this->assertDatabaseMissing('evidence', ['id' => $evidence->id]),
+            'evidence.destroy' => $this->assertDatabaseHas('evidence', ['id' => $evidence->id, 'retired_by' => $actor->id]),
             default => $this->fail('Missing mutation assertion for '.$routeName),
         };
         if ($routeName === 'evidence.destroy') {
-            Storage::disk('local')->assertMissing('evidence/proof.txt');
+            Storage::disk('local')->assertExists('evidence/proof.enc');
+            $this->assertNotNull($evidence->fresh()->retired_at);
         }
         if ($routeName === 'evidence.review') {
             $this->assertNotNull($evidence->fresh()->reviewed_at);

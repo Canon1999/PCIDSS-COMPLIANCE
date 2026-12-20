@@ -127,6 +127,7 @@ class AssessmentController extends Controller
     public function destroy(Request $request, Assessment $assessment)
     {
         DB::transaction(function () use ($request, $assessment) {
+            abort_if($assessment->evidence()->exists(), 409, 'Evidence history must be retained.');
             $assessment->delete();
             app(SecurityAuditLog::class)->web($request, 'assessments.destroy', resourceType: 'assessment',
                 resourceId: $assessment->id, institutionId: $assessment->institution_id, httpStatus: 302);

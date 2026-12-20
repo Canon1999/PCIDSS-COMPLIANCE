@@ -233,3 +233,26 @@ Artisan::command('pci-lite:account {email} {action}', function () {
     $this->info('Account updated. Existing sessions are revoked.');
     return 0;
 })->purpose('Manage account security after independent identity verification (trusted operator only)');
+
+// No web role can release quarantine, override retention or purge bytes.
+Artisan::command('pci-lite:evidence {id} {action}', function () {
+    $id = filter_var($this->argument('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $action = (string) $this->argument('action');
+    if ($id === false || ! in_array($action, ['scan', 'hold', 'release', 'purge'], true)
+        || ! \App\Models\Evidence::whereKey($id)->exists()) {
+        app(SecurityAuditLog::class)->console('evidence.operation_rejected', outcome: 'denied', reason: 'invalid_input');
+        $this->error('Unknown evidence or action.');
+        return 1;
+    }
+    if (! $this->confirm("Confirm {$action} for evidence #{$id}?")) {
+        app(SecurityAuditLog::class)->console('evidence.operation_rejected', outcome: 'denied',
+            reason: 'cancelled', resourceType: 'evidence', resourceId: $id);
+        return 1;
+    }
+    if (! app(\App\Services\EvidenceLifecycle::class)->execute($id, $action)) {
+        $this->error('Evidence operation denied or failed. Review the audit record.');
+        return 1;
+    }
+    $this->info('Evidence operation completed.');
+    return 0;
+})->purpose('Scan or manage evidence retention (trusted server operator only)');

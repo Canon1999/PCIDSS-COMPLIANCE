@@ -87,3 +87,62 @@ Totp implements RFC 6238 (HMAC-SHA1, six digits, 30 seconds, current/previous st
 The EnsureVerifiedSession middleware requires fresh account status, enrolled factor, and matching browser session account ID and auth_version; it runs after authentication and before SubstituteBindings so stale sessions cannot access foreign objects. Existing role and membership authorization remains. RequireRecentFactor checks a five-minute most-recent TOTP timestamp for sensitive routes. Step-up requires password and a new TOTP, never recovery. Recovery login can use normal scoped workspace access but cannot perform step-up-protected actions without TOTP. Operator lifecycle changes and role changes increment auth_version; this is logical revocation rather than physical removal of all stored session rows. The preexisting idle-session policy remains.
 
 Trusted CLI account commands are confirmed and audited; operators must verify identity independently and deliver activation credentials securely, with named OS accounts. No public reset, no password-only bypass, no automatic or self-service factor replacement, no phishing resistance. Pending sessions and sensitive responses are protected by HTTPS, secure cookies and no-store; direct users to a genuine app origin. Central logging, verified clock synchronization, production database and shared cache behavior, server/proxy secret handling, phishing-resistant alternatives, password recovery, enrollment delivery and breach notification procedures need separate review.
+
+## Phase 6 — Secure evidence lifecycle
+
+```mermaid
+flowchart TD
+    A[Verified session + upload permission] --> B[Institution-scoped assessment and predecessor]
+    B --> C[Filename, size, extension, MIME and signature checks]
+    C --> D[SHA-256 + authenticated encryption + private storage]
+    D --> E[Pending row + audit event]
+    E --> F[Trusted CLI: verify bytes and scan with ClamAV]
+    F -->|clean| G[Clean]
+    F -->|blocked or error| H[Quarantine]
+    G --> I[Scoped download permission + fresh MFA + integrity check]
+    G --> J[Independent reviewer + fresh MFA + integrity check]
+    E --> K[Admin retirement + audit]
+    H --> K
+    G --> K
+    K --> L{Retention expired and no hold?}
+    L -->|No| M[Retain ciphertext and metadata]
+    L -->|Yes| N[CLI audit purge intent, remove bytes, audit completion]
+    N --> O[Preserve metadata and version history]
+```
+
+**Trust boundaries.** Route bindings, permissions, and recent TOTP checks from
+Phases 2–5 remain in place. The client cannot set security metadata. The
+server's local private filesystem stores authenticated encrypted bytes with
+random generated names. SHA-256 detects mismatch with the database record;
+Laravel Crypt authenticates ciphertext using APP_KEY, which must be protected.
+The digest is not a digital signature and does not prove document truth or
+protect against a privileged actor able to replace both bytes and metadata.
+The scanner sees a plaintext in-memory snapshot on stdin, not an untrusted
+path or command. Scan, review, download and deletion intentions are audited
+without filenames, hashes, file bodies or operational exception dumps.
+
+**Retention and concurrency.** A predecessor may have at most one successor
+(database unique constraint); new versions cannot move assessment/control.
+Old versions remain available while clean and active. The application never
+deletes evidence rows and SQLite/MySQL/MariaDB triggers guard against parent
+cascade deletion. This is not WORM storage: a database/filesystem owner can
+alter data, drop triggers, or replace keys. Purge records durable intent before
+deletion, then rechecks eligibility while locked and records completion. If
+file deletion succeeds but completion fails, operator retry reconciles the
+intent; absence of bytes does not prove media or backup erasure. Retention holds
+block purge; retention expiry alone does not imply purge. Legacy files remain
+in existing private storage with no automatic deletion policy; plan an audited
+migration before real deployment. Database/filesystem IO is not globally atomic;
+monitor orphaned ciphertext, failed purge intent, and storage capacity.
+
+**Security limitations.** File identification is not complete parsing or content
+disarm; PDF may contain active content. Attachment-only delivery plus antivirus
+reduces, not eliminates, risk. No DLP/cardholder data detection, quotas,
+automatic scan scheduling, scanner signature freshness enforcement, content
+disarm, centralized secure object storage, cryptographic signing, or automatic
+backup erasure in this phase. A scan may take up to 90 seconds and holds the row
+lock; pre-existing in-flight reads cannot be revoked retroactively. SQLite
+tests do not establish MySQL/MariaDB concurrency or deployment behavior.
+Deploy with a managed key store, encrypted backups, separate scanner isolation,
+rate limits, resource quotas, out-of-band logging, approved retention policy,
+and tested restoration. Always use synthetic/redacted documents in the MVP.

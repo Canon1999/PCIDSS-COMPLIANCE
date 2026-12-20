@@ -49,7 +49,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for architecture decisions, s
 
 ## Security and scope
 
-This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session authentication and Phase 2 adds global role-based authorization. Phase 3 introduces explicit institution membership for institution-owned records, including reports and evidence. Phase 4 introduces structured application audit events and append-only database triggers. Phase 5 adds required TOTP MFA, recovery codes, suspension, and session revocation. Password recovery, centralized log retention/review, malware scanning, and production file delivery remain unimplemented. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
+This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session authentication and Phase 2 adds global role-based authorization. Phase 3 introduces explicit institution membership for institution-owned records, including reports and evidence. Phase 4 introduces structured application audit events and append-only database triggers. Phase 5 adds required TOTP MFA, recovery codes, suspension, and session revocation. Password recovery, centralized log retention/review, production scanner provisioning and deployment-grade file delivery remain unverified. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
 
 ### Authentication configuration
 
@@ -137,3 +137,54 @@ php artisan test --filter=TotpTest
 php artisan test --filter=AccountSecurityTest
 php artisan test
 ```
+
+### Phase 6: secure evidence management
+
+Evidence is sensitive audit material. Use synthetic/redacted evidence only; never
+upload PAN, CVV, PIN data, credentials or other secrets. This phase is an MVP
+security control, not a claim of PCI DSS compliance.
+
+* PDF, PNG, JPEG and UTF-8 text only, 10 MiB maximum. Server-side type, header,
+  name, size and structural checks precede encrypted storage.
+* New uploads are quarantined. Only a trusted operator can run a malware scan.
+  No download or independent review until the scan returns clean; every read
+  verifies a bounded decrypted snapshot against its recorded SHA-256 digest.
+* New versions are separate files/rows linked to a predecessor, scoped to the
+  same institution, assessment and control. Each requires a new scan and review.
+* Administrators retire rather than delete evidence. Prior versions and audit
+  records stay available as metadata. An operator may purge encrypted bytes only
+  after retirement, expiry and absence of a retention hold. Delete guards prevent
+  cascading deletion of evidence, assessments or institutions containing it.
+* Legacy evidence is quarantined (even if previously reviewed), not retroactively
+  encrypted or purged, and must be replaced by a new version.
+
+Install and maintain ClamAV and fresh signatures outside the web app. Configure
+`EVIDENCE_CLAMAV_BINARY` (default `/usr/bin/clamscan`) and
+`EVIDENCE_RETENTION_DAYS` (default 365, configurable 1–3650; policy choice, not
+a PCI requirement) in the deployment environment, then clear/rebuild config cache.
+Existing retention dates are not changed by config edits. Run migrations after
+backing up the database and evidence storage; never use migrate:fresh in production.
+Use at least 256 MiB PHP memory and matching web server/PHP upload limits.
+
+Trusted server operators (not web administrators) run these commands using the
+numeric evidence ID shown in the evidence library; each asks for confirmation:
+
+    php artisan pci-lite:evidence 42 scan
+    php artisan pci-lite:evidence 42 hold
+    php artisan pci-lite:evidence 42 release
+    php artisan pci-lite:evidence 42 purge
+
+Only scanner exit code 0 releases a file. A missing scanner, timeout or scan
+failure stays quarantined. No production mock scanner exists. Configure and verify
+real clean-file and standard antimalware test-file scans in staging before use.
+Keep scanner signatures fresh, run under a least-privilege account, and protect
+the operator shell. Review pending/error/blocked inventory and scan audit events.
+
+Run `php artisan test --filter=SecureEvidenceTest` and `php artisan test`.
+The feature tests use synthetic bytes and injected scanner decisions; they do not
+prove the real ClamAV installation or production file permissions. Encrypt
+backups, manage and rotate keys with a tested migration/recovery plan, segregate
+database/file privileges, monitor disk and scanning capacity, and define a
+documented retention/hold/backup disposal policy before deployment.
+
+See [architecture](docs/ARCHITECTURE.md) for the evidence lifecycle and limitations.

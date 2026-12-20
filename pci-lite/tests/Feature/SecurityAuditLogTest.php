@@ -41,12 +41,12 @@ class SecurityAuditLogTest extends TestCase
         $evidence = new Evidence([
             'assessment_id' => $assessment->id, 'pci_control_id' => $control->id,
             'title' => 'Synthetic evidence', 'file_name' => 'private-name.txt',
-            'file_path' => 'evidence/sample.txt', 'evidence_type' => 'Document',
+            'file_path' => 'evidence/sample.enc', 'evidence_type' => 'Document',
         ]);
         $evidence->uploaded_by = $uploader->id;
         $evidence->validated = false;
         $evidence->save();
-        Storage::disk('local')->put('evidence/sample.txt', 'private-file-content');
+        $this->sealEvidence($evidence, "private-file-content");
         $actor = User::factory()->create(['role' => $role]);
         $actor->institutions()->attach($bank->id);
 
@@ -165,6 +165,14 @@ class SecurityAuditLogTest extends TestCase
     public function test_successful_mutations_log_exactly_one_event_and_preserve_audit_history(string $route, string $method): void
     {
         [$actor, $bank, $assessment, $evidence, $control] = $this->fixture();
+        if ($route === 'institutions.destroy') {
+            $bank = Institution::create(['name' => 'Empty bank', 'institution_type' => 'Bank', 'status' => 'Active']);
+            $actor->institutions()->attach($bank->id);
+        }
+        if ($route === 'assessments.destroy') {
+            $assessment = Assessment::create(['institution_id' => $bank->id, 'title' => 'Empty assessment',
+                'assessment_date' => '2026-01-15', 'status' => 'Draft']);
+        }
         $type = match (strtok($route, '.')) {
             'institutions' => 'institution', 'assessments' => 'assessment', 'evidence' => 'evidence',
         };
@@ -293,7 +301,7 @@ class SecurityAuditLogTest extends TestCase
         $this->assertDatabaseCount('evidence', 1);
         $this->assertCount(1, Storage::disk('local')->allFiles());
         $this->deleteJson(route('evidence.destroy', $evidence))->assertStatus(503);
-        Storage::disk('local')->assertExists('evidence/sample.txt');
+        Storage::disk('local')->assertExists('evidence/sample.enc');
         $this->assertDatabaseHas('evidence', ['id' => $evidence->id]);
         $this->get(route('evidence.download', $evidence))->assertStatus(503);
         $this->assertDatabaseCount('security_audit_logs', 0);

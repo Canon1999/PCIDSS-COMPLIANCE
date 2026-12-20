@@ -63,6 +63,7 @@ class InstitutionController extends Controller
     public function destroy(Request $request, Institution $institution)
     {
         DB::transaction(function () use ($request, $institution) {
+            abort_if(\App\Models\Evidence::whereHas('assessment', fn ($q) => $q->where('institution_id', $institution->id))->exists(), 409, 'Evidence history must be retained.');
             $institution->delete();
             app(SecurityAuditLog::class)->web($request, 'institutions.destroy', resourceType: 'institution',
                 resourceId: $institution->id, institutionId: $institution->id, httpStatus: 302);

@@ -8,6 +8,7 @@ on:
       - phase3/institution-isolation
       - phase4/security-audit-logging
       - phase5/account-security-mfa
+      - phase6/secure-evidence-management
 
 permissions:
   contents: read
@@ -78,6 +79,9 @@ jobs:
 
       - name: Run MFA and account security tests
         run: php artisan test --filter=AccountSecurityTest
+
+      - name: Run secure evidence management tests
+        run: php artisan test --filter=SecureEvidenceTest
 
       - name: Run full Laravel regression suite
         run: php artisan test

@@ -54,6 +54,8 @@ class SecurityAuditLog
         ?Role $newRole = null,
         string $outcome = 'success',
         ?string $reason = null,
+        ?string $resourceType = null,
+        ?int $resourceId = null,
     ): void {
         $this->append([
             'event' => $event,
@@ -64,6 +66,8 @@ class SecurityAuditLog
             'operator_uid' => function_exists('posix_geteuid') ? posix_geteuid() : null,
             'subject_user_id' => $subjectUserId,
             'institution_id' => $institutionId,
+            'resource_type' => $resourceType,
+            'resource_id' => $resourceId,
             'previous_role' => $previousRole?->value,
             'new_role' => $newRole?->value,
         ]);

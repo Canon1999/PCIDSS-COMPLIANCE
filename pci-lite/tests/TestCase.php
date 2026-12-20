@@ -28,6 +28,16 @@ abstract class TestCase extends BaseTestCase
         ]);
     }
 
+    // Clean encrypted fixture only; real upload/scan path is covered in SecureEvidenceTest.
+    protected function sealEvidence(\App\Models\Evidence $evidence, string $bytes): void
+    {
+        \Illuminate\Support\Facades\Storage::disk('local')->put($evidence->file_path,
+            \Illuminate\Support\Facades\Crypt::encryptString($bytes));
+        $evidence->forceFill(['scan_status' => 'clean', 'scanned_at' => now(),
+            'sha256' => hash('sha256', $bytes), 'byte_size' => strlen($bytes),
+            'content_type' => 'text/plain', 'retain_until' => now()->addYear()])->save();
+    }
+
     protected function currentCode(User $user): string
     {
         return app(Totp::class)->code($user->mfa_secret, intdiv(now()->timestamp, 30));
