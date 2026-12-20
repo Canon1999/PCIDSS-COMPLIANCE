@@ -25,6 +25,17 @@ class Assessment extends Model
         );
     }
 
+    public function isVersioned(): bool
+    {
+        return ($this->framework_version ?? \App\Compliance\PciLiteFrameworkV1::LEGACY) !== \App\Compliance\PciLiteFrameworkV1::LEGACY;
+    }
+
+    public function catalog()
+    {
+        return PciControl::where('framework_version', $this->framework_version ?? \App\Compliance\PciLiteFrameworkV1::LEGACY)
+            ->orderBy('requirement_number')->orderBy('control_code');
+    }
+
     public function institution(): BelongsTo
     {
         return $this->belongsTo(Institution::class);

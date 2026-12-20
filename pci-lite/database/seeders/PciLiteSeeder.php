@@ -59,7 +59,7 @@ class PciLiteSeeder extends Seeder
                 ]
             );
 
-            foreach (PciControl::all() as $index => $control) {
+            foreach (PciControl::where('framework_version', \App\Compliance\PciLiteFrameworkV1::LEGACY)->get() as $index => $control) {
                 AssessmentResult::firstOrCreate(
                     ['assessment_id' => $assessment->id, 'pci_control_id' => $control->id],
                     [

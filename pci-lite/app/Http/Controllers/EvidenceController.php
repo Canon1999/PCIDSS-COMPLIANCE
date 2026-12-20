@@ -36,7 +36,7 @@ class EvidenceController extends Controller
             'previous' => $previous,
             'evidence' => new Evidence,
             'assessments' => Assessment::visibleTo($request->user())->with('institution')->latest()->get(),
-            'controls' => PciControl::orderBy('control_code')->get(),
+            'controls' => PciControl::orderBy('framework_version')->orderBy('control_code')->get(),
         ]);
     }
 
@@ -59,6 +59,9 @@ class EvidenceController extends Controller
         ]);
         // Resolve ownership before writing a file to disk.
         $assessment = Assessment::visibleTo($request->user())->findOrFail($data['assessment_id']);
+        if (! empty($data['pci_control_id'])) {
+            abort_unless($assessment->catalog()->whereKey($data['pci_control_id'])->exists(), 422, 'Control does not belong to this assessment framework.');
+        }
         $previous = null;
         if (! empty($data['previous_evidence_id'])) {
             $previous = Evidence::visibleTo($request->user())->findOrFail($data['previous_evidence_id']);

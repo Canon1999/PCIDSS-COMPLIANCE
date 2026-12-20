@@ -86,8 +86,8 @@ class InstitutionIsolationTest extends TestCase
         $dash = $this->get(route('dashboard'))->assertOk()
             ->assertSee('Bank Alpha')->assertDontSee('Bank Beta')
             ->assertSee('Assessment Alpha')->assertDontSee('Assessment Beta')
-            ->assertViewHas('institutions', 1)->assertViewHas('average', 100)
-            ->assertViewHas('gaps', 0)->assertViewHas('controls', 1);
+            ->assertViewHas('institutions', 1)->assertViewHas('average', fn ($value) => $value === null)
+            ->assertViewHas('gaps', 0)->assertViewHas('controls', 36);
         $this->assertStringContainsString('no-store', $dash->headers->get('Cache-Control'));
 
         $this->get(route('institutions.index'))->assertOk()
@@ -228,7 +228,7 @@ class InstitutionIsolationTest extends TestCase
         $this->get(route('assessments.show', $assessmentA))->assertOk();
         $this->get(route('reports.csv', $assessmentB))->assertNotFound();
         $actor->institutions()->attach($beta->id);
-        $this->get(route('dashboard'))->assertViewHas('institutions', 2)->assertViewHas('average', 50)->assertViewHas('gaps', 1);
+        $this->get(route('dashboard'))->assertViewHas('institutions', 2)->assertViewHas('average', fn ($value) => $value === null)->assertViewHas('gaps', 0);
         $report = $this->get(route('reports.csv', $assessmentB))->assertOk();
         $content = $report->streamedContent();
         $this->assertStringContainsString('Private notes Beta', $content);
@@ -238,7 +238,7 @@ class InstitutionIsolationTest extends TestCase
         $actor->institutions()->detach($beta->id);
         $this->get(route('reports.csv', $assessmentB))->assertNotFound();
         $this->get(route('evidence.download', $evidenceB))->assertNotFound();
-        $this->get(route('dashboard'))->assertViewHas('institutions', 1)->assertViewHas('average', 100);
+        $this->get(route('dashboard'))->assertViewHas('institutions', 1)->assertViewHas('average', fn ($value) => $value === null);
     }
 
     public function test_unassigned_admin_cannot_access_existing_records_but_can_create_new_institution(): void
@@ -283,7 +283,7 @@ class InstitutionIsolationTest extends TestCase
         [, [$alpha, $assessmentA, $evidenceA]] = $this->fixture();
         $user = User::factory()->create(['role' => 'reviewer']);
         $this->actingAsVerified($user)->get(route('dashboard'))->assertOk()->assertViewHas('institutions', 0)
-            ->assertViewHas('average', 0);
+            ->assertViewHas('average', fn ($value) => $value === null);
         $this->get(route('assessments.index'))->assertViewHas('assessments', fn ($page) => $page->total() === 0);
         $this->get(route('evidence.download', $evidenceA))->assertNotFound();
         $user->institutions()->attach($alpha->id);

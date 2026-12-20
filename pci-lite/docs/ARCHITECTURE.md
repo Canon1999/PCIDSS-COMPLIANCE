@@ -146,3 +146,72 @@ tests do not establish MySQL/MariaDB concurrency or deployment behavior.
 Deploy with a managed key store, encrypted backups, separate scanner isolation,
 rate limits, resource quotas, out-of-band logging, approved retention policy,
 and tested restoration. Always use synthetic/redacted documents in the MVP.
+
+## Phase 7 — Versioned control assessment engine
+
+### Scope, design and provenance
+The frozen `App\Compliance\PciLiteFrameworkV1` catalog defines 36 original,
+simplified internal checkpoints (3 for each PCI DSS requirement family) with
+local IDs, assessment prompts and recommendations. It maps broadly to PCI DSS
+v4.0.1, published June 2024. Official source:
+https://blog.pcisecuritystandards.org/just-published-pci-dss-v4-0-1
+and https://www.pcisecuritystandards.org/document_library/ .
+PCI SSC explains that non-applicability must be verified and documented:
+https://www.pcisecuritystandards.org/faqs/do-all-pci-dss-requirements-apply-to-every-system-component/ .
+This catalog is not exhaustive, is not official PCI SSC requirement text, and
+does not replace applicability analysis, testing, SAQs, ROCs, or an assessor.
+New versions must use new IDs and retain old definitions; migration adds the
+new catalog without changing old rows, and a runtime comparison detects v1
+catalog drift. Historical legacy demo data is non-comparable and not certified.
+
+```mermaid
+flowchart TD
+    A[Scoped assessment creation] --> B[Freeze v1 catalog version and initialize 36 results]
+    B --> C[Assessor reports status, rationale, gap plan]
+    C --> D{Compliant or N/A?}
+    D -->|Yes| E[Require linked clean active independently reviewed evidence]
+    D -->|No| F[Require action owner and date for gaps]
+    E --> G[Validate batch and revision; transactional save and audit]
+    F --> G
+    G --> H[Derive effective statuses from current evidence and metadata]
+    H --> I[Requirement breakdown, readiness, coverage]
+    H --> J[Remediation and reassessment queue]
+    H --> K[Completion only with documented scope and fully resolved decisions]
+```
+
+### Scoring and effective status
+Equal local checkpoint weights: compliant 1, partial 0.5, non-compliant and
+unassessed 0. Only substantiated N/A is removed from the denominator. Missing
+result rows are unassessed, and a changed/incomplete catalog suppresses the
+score. No score when all are N/A. Floor integer percentages to avoid rounding
+an incomplete result to 100. Coverage counts resolved decisions, including
+substantiated N/A. Example: 12 compliant, 6 partial, 4 non-compliant,
+10 unassessed, 4 substantiated N/A gives floor(100 × 15 / 32) = 46 readiness
+and floor(100 × 26 / 36) = 72 coverage.
+
+Evidence eligibility uses Phase 6 database metadata, including an attributed
+independent review and clean active version; a general assessment file does
+not count for a checkpoint. This is not a content relevance judgment by
+software. Evidence binary integrity is checked by Phase 6 during download,
+review and scan; scoring does not reread every encrypted file. A file changed
+externally may not be detected until a vault operation updates its metadata.
+Old clean active evidence can still count while a new version is pending.
+Evidence may be withdrawn after completion; the UI derives Needs reassessment
+from current decisions rather than silently rewriting historical status.
+Partial credit is a documented self-assessment, not independent verification.
+N/A must not be used to evade applicable official requirements.
+
+### Security and operational limits
+Existing auth, institution binding, RBAC, MFA and audit middleware remain.
+New assessment results use server-assigned actor/time, atomic validation and
+a stale form revision check. Audit logging records the batch event with
+resource ID, not notes or document content. CSV export prefixes formula-like
+cells with an apostrophe and uses explicit CSV escaping. Legacy reports remain
+accessible only to existing authorized users. The dashboard mixes neither
+legacy scores nor inaccessible assessments into the v1 average.
+Completion is a workflow marker, not an attestation. No formal checkpoint
+sign-off role, immutable per-decision history, risk-weighted scoring, official
+SAQ/ROC generation, SLA notifications, or user-assigned remediation workflow
+in this phase. Owner is a descriptive label, not an access grant. Testing
+actual MySQL/MariaDB concurrency, deployed UI, ClamAV and secure key/storage
+configuration remains necessary.

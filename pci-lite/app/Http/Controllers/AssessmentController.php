@@ -2,22 +2,25 @@
 
 namespace App\Http\Controllers;
 
+use App\Compliance\PciLiteFrameworkV1;
 use App\Models\Assessment;
 use App\Models\AssessmentResult;
 use App\Models\Institution;
-use App\Models\PciControl;
 use App\Services\ComplianceScoringService;
 use App\Services\SecurityAuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AssessmentController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ComplianceScoringService $scoring)
     {
+        $assessments = Assessment::visibleTo($request->user())->with(['institution', 'results'])->latest()->paginate(15);
         return view('assessments.index', [
-            'assessments' => Assessment::visibleTo($request->user())->with(['institution', 'results'])->latest()->paginate(15),
+            'assessments' => $assessments,
+            'scores' => $assessments->getCollection()->mapWithKeys(fn ($a) => [$a->id => $scoring->calculate($a)]),
         ]);
     }
 
@@ -35,15 +38,20 @@ class AssessmentController extends Controller
             'institution_id' => ['required', 'integer', 'min:1'],
             'title' => ['required', 'string', 'max:255'],
             'assessment_date' => ['required', 'date'],
-            'status' => ['required', Rule::in(['Draft', 'In progress', 'Completed'])],
-            'summary' => ['nullable', 'string'],
+            'status' => ['required', Rule::in(['Draft', 'In progress'])],
+            'summary' => ['nullable', 'string', 'max:5000'],
+            'framework_version' => ['prohibited'],
         ]);
         // The submitted ID is not proof of membership.
         $institution = Institution::visibleTo($request->user())->findOrFail($data['institution_id']);
         $data['institution_id'] = $institution->getKey();
         $assessment = DB::transaction(function () use ($data, $request) {
-            $assessment = Assessment::create($data);
-            foreach (PciControl::pluck('id') as $controlId) {
+            $assessment = new Assessment($data);
+            $assessment->framework_version = PciLiteFrameworkV1::VERSION;
+            $assessment->save();
+            $ids = $assessment->catalog()->pluck('id');
+            abort_unless(app(ComplianceScoringService::class)->catalogValid($assessment), 503, 'Assessment catalog unavailable.');
+            foreach ($ids as $controlId) {
                 AssessmentResult::create([
                     'assessment_id' => $assessment->id,
                     'pci_control_id' => $controlId,
@@ -66,7 +74,7 @@ class AssessmentController extends Controller
 
         return view('assessments.show', [
             'assessment' => $assessment,
-            'controls' => PciControl::orderBy('requirement_number')->orderBy('control_code')->get(),
+            'controls' => $assessment->catalog()->get(),
             'results' => $assessment->results->keyBy('pci_control_id'),
             'score' => $scoring->calculate($assessment),
             'statuses' => ComplianceScoringService::STATUSES,
@@ -87,12 +95,17 @@ class AssessmentController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'assessment_date' => ['required', 'date'],
             'status' => ['required', Rule::in(['Draft', 'In progress', 'Completed'])],
-            'summary' => ['nullable', 'string'],
+            'summary' => ['nullable', 'string', 'max:5000'],
+            'framework_version' => ['prohibited'],
         ]);
         // A record and its evidence must never be transferred between tenants.
         unset($data['institution_id']);
         DB::transaction(function () use ($data, $request, $assessment) {
-            $assessment->update($data);
+            $locked = Assessment::visibleTo($request->user())->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
+            if ($data['status'] === 'Completed' && (! app(ComplianceScoringService::class)->calculate($locked)['complete'] || trim((string) ($data['summary'] ?? '')) === '')) {
+                throw ValidationException::withMessages(['status' => 'Document scope, complete all checkpoint decisions, evidence reviews and gap plans before completing the assessment.']);
+            }
+            $locked->update($data);
             app(SecurityAuditLog::class)->web($request, 'assessments.update', resourceType: 'assessment',
                 resourceId: $assessment->id, institutionId: $assessment->institution_id, httpStatus: 302);
         });
@@ -100,25 +113,70 @@ class AssessmentController extends Controller
         return redirect()->route('assessments.show', $assessment)->with('success', 'Assessment updated.');
     }
 
-    public function saveResults(Request $request, Assessment $assessment)
+    public function saveResults(Request $request, Assessment $assessment, ComplianceScoringService $scoring)
     {
         $validated = $request->validate([
-            'statuses' => ['required', 'array'],
+            'statuses' => ['required', 'array', 'max:1000'],
             'statuses.*' => ['required', Rule::in(ComplianceScoringService::STATUSES)],
-            'notes' => ['array'],
+            'notes' => ['array', 'max:1000'],
             'notes.*' => ['nullable', 'string', 'max:1000'],
+            'remediation_owner' => ['array', 'max:1000'],
+            'remediation_owner.*' => ['nullable', 'string', 'max:120'],
+            'remediation_due_on' => ['array', 'max:1000'],
+            'remediation_due_on.*' => ['nullable', 'date_format:Y-m-d'],
+            'remediation_action' => ['array', 'max:1000'],
+            'remediation_action.*' => ['nullable', 'string', 'max:1000'],
+            'revision' => ['nullable', 'integer', 'min:0'],
+            'assessed_by' => ['prohibited'], 'assessed_at' => ['prohibited'], 'framework_version' => ['prohibited'],
         ]);
-        DB::transaction(function () use ($validated, $request, $assessment) {
-            foreach ($validated['statuses'] as $controlId => $status) {
-                abort_unless(PciControl::whereKey($controlId)->exists(), 422, 'Invalid PCI control.');
-                AssessmentResult::updateOrCreate(
-                    ['assessment_id' => $assessment->id, 'pci_control_id' => (int) $controlId],
-                    ['status' => $status, 'notes' => $validated['notes'][$controlId] ?? null]
-                );
+        DB::transaction(function () use ($validated, $request, $assessment, $scoring) {
+            $locked = Assessment::visibleTo($request->user())->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
+            if ($locked->isVersioned()) {
+                abort_unless($scoring->catalogValid($locked), 503, 'Assessment catalog unavailable.');
+                abort_unless(isset($validated['revision']) && (int) $validated['revision'] === (int) $locked->result_revision,
+                    409, 'Assessment changed; reload before saving results.');
             }
-            $assessment->update(['status' => 'In progress']);
+            $controls = $locked->catalog()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $counts = $scoring->evidenceCounts($locked);
+            $changes = [];
+            foreach ($validated['statuses'] as $controlId => $status) {
+                $id = filter_var($controlId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                abort_unless($id !== false && in_array($id, $controls, true), 422, 'Invalid control for assessment framework.');
+                $notes = trim((string) ($validated['notes'][$controlId] ?? ''));
+                $gap = in_array($status, ['Partially compliant', 'Non-compliant'], true);
+                $owner = $gap ? trim((string) ($validated['remediation_owner'][$controlId] ?? '')) : null;
+                $due = $gap ? ($validated['remediation_due_on'][$controlId] ?? null) : null;
+                $action = $gap ? trim((string) ($validated['remediation_action'][$controlId] ?? '')) : null;
+                if ($locked->isVersioned() && $status !== 'Not assessed') {
+                    if ($notes === '') {
+                        throw ValidationException::withMessages(["notes.{$id}" => 'Explain the assessment decision.']);
+                    }
+                    if (in_array($status, ['Compliant', 'Not applicable'], true) && ! $counts->get($id)) {
+                        throw ValidationException::withMessages(["statuses.{$id}" => 'Independent review of clean, active evidence linked to this checkpoint is required.']);
+                    }
+                    if ($gap && ($owner === '' || $due === null || $action === '')) {
+                        throw ValidationException::withMessages(["remediation_action.{$id}" => 'Specify a remediation action, owner and due date.']);
+                    }
+                }
+                $changes[$id] = ['status' => $status, 'notes' => $notes === '' ? null : $notes,
+                    'remediation_owner' => $owner, 'remediation_due_on' => $due, 'remediation_action' => $action];
+            }
+            foreach ($changes as $id => $fields) {
+                $result = AssessmentResult::firstOrNew(['assessment_id' => $locked->id, 'pci_control_id' => $id]);
+                $result->fill($fields);
+                if ($result->isDirty() || ! $result->exists) {
+                    $result->assessed_by = $request->user()->id;
+                    $result->assessed_at = now();
+                    $result->save();
+                }
+            }
+            $locked->status = 'In progress';
+            if ($locked->isVersioned()) {
+                $locked->result_revision++;
+            }
+            $locked->save();
             app(SecurityAuditLog::class)->web($request, 'assessments.results', resourceType: 'assessment',
-                resourceId: $assessment->id, institutionId: $assessment->institution_id, httpStatus: 302);
+                resourceId: $locked->id, institutionId: $locked->institution_id, httpStatus: 302);
         });
 
         return redirect()->route('assessments.show', $assessment)->with('success', 'Assessment results saved.');

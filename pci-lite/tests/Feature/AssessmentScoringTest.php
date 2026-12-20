@@ -37,14 +37,13 @@ class AssessmentScoringTest extends TestCase
 
         $assessment = Assessment::firstOrFail();
         $response->assertRedirect(route('assessments.show', $assessment));
-        $this->assertDatabaseHas('assessment_results', [
-            'assessment_id' => $assessment->id,
-            'pci_control_id' => $control->id,
-            'status' => 'Not assessed',
-        ]);
+        $this->assertSame(\App\Compliance\PciLiteFrameworkV1::VERSION, $assessment->framework_version);
+        $this->assertSame(36, $assessment->results()->count());
+        $this->assertSame(36, $assessment->results()->where('status', 'Not assessed')->count());
+        $this->assertDatabaseMissing('assessment_results', ['assessment_id' => $assessment->id, 'pci_control_id' => $control->id]);
     }
 
-    public function test_score_uses_only_applicable_assessed_controls_and_partial_is_half_credit(): void
+    public function test_legacy_demo_score_preserves_historical_formula(): void
     {
         $institution = Institution::create(['name' => 'Example Bank', 'institution_type' => 'Bank']);
         $assessment = Assessment::create([

@@ -188,3 +188,41 @@ database/file privileges, monitor disk and scanning capacity, and define a
 documented retention/hold/backup disposal policy before deployment.
 
 See [architecture](docs/ARCHITECTURE.md) for the evidence lifecycle and limitations.
+
+### Phase 7: PCI-Lite control assessment and readiness scoring
+
+Run the normal migrations (backup first). Migration
+`2026_12_21_000000_version_assessment_framework.php` installs the original
+`pci-lite-4.0.1-v1` catalog: 36 local checkpoints, three in each of the 12
+PCI DSS requirement families. References are at the requirement-family level;
+PL401 identifiers are **not official PCI DSS sub-requirement codes**. Consult
+the [PCI SSC document library](https://www.pcisecuritystandards.org/document_library/)
+for the current full standard, applicability and testing requirements. Do not
+use the checklist instead of the official ROC, SAQ or assessment procedures.
+
+New assessments automatically include all 36 checkpoints; prior demo records
+and their controls remain `legacy-demo`. They retain historical demo scores,
+are explicitly excluded from v1 averages, and cannot be marked completed under
+the new rules. No silent migration of old decisions to the new checklist.
+Create a new assessment for the v1 framework.
+
+For every evaluated checkpoint record a rationale. Compliant and N/A need
+at least one independently reviewed, clean, active evidence version mapped to
+the same assessment and checkpoint. A gap needs an action, owner and due date.
+An unsupported decision is effectively unassessed. Evidence retirement, purge
+or scan/integrity failure can reopen a decision without erasing its reported status.
+Results use revision checks to prevent stale forms overwriting a newer submission.
+Completion requires documented scope, all decisions resolved and at least one
+applicable checkpoint; completion is not certification and may contain gaps.
+
+Readiness = floor(100 × (compliant + 0.5 × partial) / (all checkpoints − substantiated N/A)).
+Unassessed and missing rows count as zero. Coverage = assessed decisions
+(including substantiated N/A) / all checkpoints. All-N/A readiness is unavailable.
+The UI and CSV distinguish reported/effective statuses, show coverage and
+requirement-level breakdowns, and list remediation actions and overdue work.
+The average is an unweighted mean of available v1 assessment scores, not an
+institution certification score. Legacy records are not mixed in.
+
+Run `php artisan test --filter=ControlAssessmentEngineTest` and the full suite
+after deploying to a disposable test environment. Real scanner and production
+database tests are still needed. Use synthetic/redacted documents only.
