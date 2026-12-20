@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -14,6 +15,7 @@ class ExampleTest extends TestCase
         $response = $this->get('/');
 
         $response->assertRedirect('/dashboard');
-        $this->get('/dashboard')->assertOk()->assertSee('Overview');
+        $this->get('/dashboard')->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create())->get('/dashboard')->assertOk()->assertSee('Overview');
     }
 }

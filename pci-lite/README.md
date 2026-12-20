@@ -6,7 +6,7 @@ PCI-Lite is a Laravel web application MVP for organising PCI DSS readiness work.
 
 ## Run locally
 
-Requires PHP 8.3+ and Composer.
+Requires PHP 8.4.1+ for the current lockfile and Composer (the Symfony dependencies require PHP 8.4.1 or later).
 
 ```bash
 cd pci-lite
@@ -14,10 +14,11 @@ composer install
 cp .env.example .env
 php artisan key:generate
 php artisan migrate --seed
+php artisan pci-lite:create-user you@example.test
 php artisan serve
 ```
 
-Open [http://localhost:8000](http://localhost:8000). SQLite is the local default, so no database server is needed. Seed records are demonstration data and can be created again safely with `php artisan db:seed`.
+The create-user command prompts for a name and hidden password/confirmation. Use a unique strong password, not a demo password. Open [http://localhost:8000](http://localhost:8000) and sign in using your newly provisioned account. SQLite is the local default, so no database server is needed. Seed records are demonstration data and can be created again safely with `php artisan db:seed`.
 
 Run tests with `php artisan test`.
 
@@ -44,4 +45,10 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for architecture decisions, s
 
 ## Security and scope
 
-This is an early MVP, not suitable for production use with sensitive cardholder data. It does not yet include login, role-based access, tenant isolation, audit logging, retention controls, malware scanning, or hardened private file delivery. Do not upload cardholder data or sensitive production evidence. Add authentication and authorization before deployment beyond a trusted local demo.
+This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session login/logout, operator-only account provisioning, route authentication, and baseline throttling. All signed-in users can still access all business records; do not grant accounts to untrusted users. Role-based access, tenant isolation, MFA, recovery, account disablement, audit logging, retention controls, malware scanning, and hardened private file delivery are not implemented. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
+
+### Authentication configuration
+
+Database-backed sessions default to 15 minutes of inactivity, encrypted payloads, HttpOnly and SameSite=Lax cookies. On local HTTP, keep SESSION_SECURE_COOKIE=false; on HTTPS deployments set it to true. Existing .env files must be updated explicitly, followed by php artisan config:clear (or config:cache in deployment). Keep APP_KEY stable and secret. The login limiter requires a shared cache with atomic locks in multi-worker deployments; the database cache is the demo default.
+
+There is deliberately no public registration, password-reset endpoint, or remember-me feature. The console account command is intended for a trusted local operator. Hosted provisioning, real email verification, password recovery, disabled accounts and MFA are later phases. Review runtime cookie and session behavior separately from PHPUnit feature tests.

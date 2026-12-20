@@ -29,4 +29,10 @@ For this MVP, each applicable assessed control contributes 1 point when complian
 
 ## Before production
 
-Add authentication, role-based authorisation and institution-level access boundaries; protect uploaded files behind authorised routes and private object storage; add audit events and retention policies; configure backups, TLS, monitoring and secrets; test file upload/scan procedures; and review implementation against the organisation's applicable PCI DSS validation requirements. Never store sensitive authentication data or unmasked cardholder data in this app.
+Phase 1 adds session-based login and route authentication. Before production, add role-based authorisation and institution-level access boundaries, MFA, secure password recovery, account disablement and session revocation; protect uploaded files behind authorised routes and private object storage; add audit events and retention policies; configure backups, TLS, monitoring and secrets; test file upload/scan procedures; and review implementation against the organisation's applicable PCI DSS validation requirements. Never store sensitive authentication data or unmasked cardholder data in this app.
+
+## Phase 1 authentication
+
+Guest requests to business routes are redirected to GET /login (JSON requests receive 401). POST /login validates input and uses the web session guard to retrieve the user and verify the password hash. The controller normalizes email, rate-limits login attempts by source and account, and rotates the session identifier on success. Protected requests restore the user's identity from the server-side session. POST /logout invalidates that session and regenerates its CSRF token. The guest login routes and public health endpoint are the intentional public surface; the root redirects to the protected dashboard.
+
+There is no public account registration. A trusted operator provisions a named account using the interactive artisan command; the existing User model hashes the password. Login does NOT yet enforce roles or institution-level permissions.

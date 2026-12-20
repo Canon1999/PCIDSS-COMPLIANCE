@@ -39,6 +39,15 @@
             <a href="{{ route('assessments.index') }}" class="{{ request()->routeIs('assessments.*') ? 'active' : '' }}">Assessments</a>
             <a href="{{ route('evidence.index') }}" class="{{ request()->routeIs('evidence.*') ? 'active' : '' }}">Evidence library</a>
         </nav>
+        @auth
+            <div style="margin:30px 12px 0;border-top:1px solid #345146;padding-top:16px">
+                <div style="font-size:13px;color:#dce9e3;overflow-wrap:anywhere">{{ auth()->user()->name }}</div>
+                <form method="post" action="{{ route('logout') }}" style="margin-top:10px">
+                    @csrf
+                    <button type="submit" class="button secondary">Sign out</button>
+                </form>
+            </div>
+        @endauth
         <div style="margin:45px 12px 0;color:#789188;font-size:11px;line-height:1.6">Assessment support only.<br>Not a PCI DSS certification.</div>
     </aside>
     <main>
