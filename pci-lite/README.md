@@ -226,3 +226,41 @@ institution certification score. Legacy records are not mixed in.
 Run `php artisan test --filter=ControlAssessmentEngineTest` and the full suite
 after deploying to a disposable test environment. Real scanner and production
 database tests are still needed. Use synthetic/redacted documents only.
+
+### Phase 8: remediation management and risk tracking
+
+The normal migration creates a remediation register from existing v1
+partial/non-compliant results and imports former plans without inventing
+assignees or risk ratings. Newly recorded v1 gaps create one persistent task
+per assessment/checkpoint automatically. Legacy demo results are excluded.
+Ordinary assessment completion remains distinct from remediation closure.
+
+Open **Risk & remediation** to see institution-scoped tasks, filter by risk,
+state, overdue status or assignment, and inspect history. An administrator
+selects an active eligible institution member (admin or assessor), a
+corrective action, due date, and reasoned likelihood and impact (1–5 each).
+Risk = likelihood × impact: 1–4 Low, 5–11 Medium, 12–19 High, 20–25 Critical.
+Unknown ratings remain Unclassified, not Low. This is an internal
+prioritization policy, not an official PCI DSS risk score or required TRA.
+See PCI SSC guidance:
+https://blog.pcisecuritystandards.org/just-published-pci-dss-v4-x-targeted-risk-analysis-guidance
+
+The assigned worker starts work, uploads a new evidence version for the
+checkpoint, obtains a clean malware scan and independent evidence review
+(Phase 6), then submits it with a retest summary. A separate reviewer or
+administrator verifies the exact linked evidence and rationale, approves or
+returns work for revision. An approval updates the assessment result to
+Compliant in the same transaction. No direct assessment form bypass is
+allowed for tracked gaps. If closure evidence loses eligibility, the task
+shows Needs reassessment and the score loses credit; an administrator
+reopens a new cycle. A newly recorded gap also reopens a previously closed
+task. Old events remain visible. All dedicated task mutations require recent
+TOTP verification and a matching revision. Assessment-driven automatic task
+creation/reopening follows the existing assessment-write session policy.
+
+Run `php artisan test --filter=RemediationWorkflowTest` plus the full suite
+after migrating a disposable database. Back up before migrating; the rollback
+refuses to discard task history. Use synthetic/redacted evidence and avoid
+secrets in task notes. No external notifications, arbitrary enterprise risks,
+formal risk acceptance, official targeted risk analysis or residual risk
+rating are included. The register covers recorded v1 assessment gaps only.

@@ -46,6 +46,11 @@ class Assessment extends Model
         return $this->hasMany(AssessmentResult::class);
     }
 
+    public function remediationTasks(): HasMany
+    {
+        return $this->hasMany(RemediationTask::class);
+    }
+
     public function evidence(): HasMany
     {
         return $this->hasMany(Evidence::class);

@@ -9,6 +9,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EvidenceController;
 use App\Http\Controllers\InstitutionController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\RemediationController;
 use App\Http\Middleware\PrivateWorkspaceResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -62,6 +63,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/evidence/{evidence}/download', [EvidenceController::class, 'download'])->middleware(['can:evidence.download', RequireRecentFactor::class])->name('evidence.download');
         Route::post('/evidence/{evidence}/review', [EvidenceController::class, 'review'])->middleware(['can:evidence.review,evidence', RequireRecentFactor::class])->name('evidence.review');
         Route::delete('/evidence/{evidence}', [EvidenceController::class, 'destroy'])->middleware(['can:evidence.delete', RequireRecentFactor::class])->name('evidence.destroy');
+
+        Route::get('/remediation', [RemediationController::class, 'index'])->name('remediation.index');
+        Route::get('/remediation/{remediation}', [RemediationController::class, 'show'])->name('remediation.show');
+        Route::middleware(RequireRecentFactor::class)->group(function () {
+            Route::post('/remediation/{remediation}/plan', [RemediationController::class, 'plan'])->middleware('can:remediation.manage')->name('remediation.plan');
+            Route::post('/remediation/{remediation}/start', [RemediationController::class, 'start'])->middleware('can:remediation.work')->name('remediation.start');
+            Route::post('/remediation/{remediation}/submit', [RemediationController::class, 'submit'])->middleware('can:remediation.work')->name('remediation.submit');
+            Route::post('/remediation/{remediation}/verify', [RemediationController::class, 'verify'])->middleware('can:remediation.verify')->name('remediation.verify');
+            Route::post('/remediation/{remediation}/reopen', [RemediationController::class, 'reopen'])->middleware('can:remediation.manage')->name('remediation.reopen');
+        });
 
         Route::get('/reports/{assessment}', [ReportController::class, 'summary'])->name('reports.summary');
         Route::get('/reports/{assessment}/csv', [ReportController::class, 'csv'])->middleware(['can:reports.export', RequireRecentFactor::class])->name('reports.csv');

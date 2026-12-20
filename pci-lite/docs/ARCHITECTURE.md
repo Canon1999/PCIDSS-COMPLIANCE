@@ -215,3 +215,77 @@ SAQ/ROC generation, SLA notifications, or user-assigned remediation workflow
 in this phase. Owner is a descriptive label, not an access grant. Testing
 actual MySQL/MariaDB concurrency, deployed UI, ClamAV and secure key/storage
 configuration remains necessary.
+
+## Phase 8 — Remediation lifecycle and risk register
+
+### Flow and invariants
+
+```mermaid
+flowchart TD
+    A[Phase 7 partial or non-compliant decision] --> B[Open unassigned task / risk unclassified]
+    B --> C[Admin assigns eligible member and classifies risk]
+    C --> D[Assigned worker starts]
+    D --> E[Fresh checkpoint evidence: upload scan and independent review]
+    E --> F[Submit exact evidence and retest summary]
+    F --> G{Independent verifier reviews and checks hash}
+    G -->|Reject| D
+    G -->|Approve| H[Closed + assessment compliant in one transaction]
+    H -->|Evidence invalid or new gap| I[Needs reassessment / new cycle]
+    I --> B
+```
+
+* One task per assessment/control, unique constraint. Imported v1 gap plans
+  remain unassigned/unclassified; new gaps create tasks and audit events in
+  the same transaction as the assessment update.
+* Risk factors use ordinal 1–5 inputs with written rationale: likelihood ranges
+  from rare to almost certain; impact ranges from negligible to severe. Product
+  bands 1–4 Low, 5–11 Medium, 12–19 High, 20–25 Critical are a local MVP policy,
+  not a mathematical probability/loss estimate or a PCI SSC rating. Deadline
+  and unknown-risk visibility help triage. Risk ranking does not change Phase 7
+  equal-weight readiness calculation or permit disregarding a requirement.
+  PCI SSC targeted risk analyses cover specific frequency and customized
+  approach use cases; this simple register cannot replace them. See:
+  https://blog.pcisecuritystandards.org/just-published-pci-dss-v4-x-targeted-risk-analysis-guidance
+* New RBAC permissions are explicit. Administrator manages classification,
+  assignment and reopening; admin/assessor work only on assigned tasks;
+  reviewer/admin verify; all workspace roles see only member institutions.
+  Task route binding prevents IDOR, and fresh TOTP gates dedicated writes.
+* Task and assessment revisions prevent stale forms. Lock acquisition for
+  mutation is parent assessment, task, result/evidence. An assignee is checked
+  against active non-suspended institutional members when assigned and against
+  current RBAC and membership when acting. Name label is historical, not a grant.
+* Submit and approve require matching assessment and checkpoint, new evidence
+  (ID watermark and timestamps in the current cycle), independent reviewed
+  clean active metadata, and verified bytes via EvidenceVault. Approval also
+  pins SHA-256 and refuses a different digest. The creator, current or earlier
+  cycle assignee, submitter, cycle reopen actor and evidence uploader cannot
+  approve closure. A rejection preserves the journal and requires resubmission;
+  the same eligible evidence can be resubmitted if additional retesting is
+  documented. Reviewers must judge actual content/retest sufficiency.
+* An authorized independent closure updates task, result attribution/notes,
+  assessment revision and audit events atomically. Direct assessment edits may
+  not mark a tracked active gap Compliant/N/A or erase it. A new gap after
+  closure opens a fresh cycle. Risk rating never authorizes bypass or acceptance.
+  A closed task whose pinned evidence becomes unavailable displays Needs
+  reassessment; the effective result becomes Not assessed instead of silently
+  receiving credit from another document. Admin must reopen to resume work.
+* Remediation event history is append-only via database triggers and retained
+  through restricted foreign keys and parent guards. Journal snapshots actor,
+  status, risk factors, assignment, plan, evidence ID and note; the Phase 4
+  security audit event records IDs and event type only (not user text).
+  Audit failure rolls back task changes. Database owner can still alter triggers,
+  and there is no external immutable retention backend.
+
+### Limits
+
+Only v1 control gaps, not arbitrary enterprise risk events, are in the register.
+No risk acceptance/exception workflow, email reminders, SLA automation, formal
+TRA, or evidence freshness policy beyond the cycle watermark. A worker may
+be assigned before MFA enrollment but cannot access the app until verification.
+The role/membership checks are not distributed across simultaneous privileged
+membership changes; production database/concurrency tests remain necessary.
+Readiness derives closed evidence validity from metadata, not re-reading bytes
+on every page (the vault verifies bytes on submission and verification).
+In-flight downloads cannot be revoked retroactively. The register reads
+visible tasks before filtering/pagination; optimize for large portfolios later.
+No formal institution-wide sign-off/certification.

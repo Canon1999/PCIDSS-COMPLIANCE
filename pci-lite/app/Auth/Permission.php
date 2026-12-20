@@ -12,5 +12,8 @@ enum Permission: string
     case DownloadEvidence = 'evidence.download';
     case ReviewEvidence = 'evidence.review';
     case DeleteEvidence = 'evidence.delete';
+    case ManageRemediation = 'remediation.manage';
+    case WorkRemediation = 'remediation.work';
+    case VerifyRemediation = 'remediation.verify';
     case ExportReports = 'reports.export';
 }

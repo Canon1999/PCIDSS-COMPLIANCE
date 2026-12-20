@@ -16,7 +16,7 @@
 <section class="card" style="margin-top:16px"><h2>Gap and reassessment queue</h2><p class="subtle">Overdue first, then recorded non-compliance, unassessed checkpoints and partial implementation. This is a workflow order, not an official risk ranking.</p>
 <table><thead><tr><th>Checkpoint</th><th>Effective status</th><th>Remediation</th><th>Owner / due date</th></tr></thead><tbody>
 @forelse($score['queue'] as $row)
-<tr><td>{{ $row['control']->control_code }} · {{ $row['control']->title }}</td><td>{{ $row['effective'] }} @if($row['reported'] !== $row['effective']) (reported {{ $row['reported'] }}) @endif</td><td>{{ $row['result']?->remediation_action ?: $row['control']->recommendation }}</td><td>{{ $row['result']?->remediation_owner ?: 'Unassigned' }} · {{ $row['result']?->remediation_due_on?->format('Y-m-d') ?? 'No due date' }} @if($row['result']?->remediation_due_on?->lt(today())) <span class="badge bad">Overdue</span>@endif</td></tr>
+<tr><td>{{ $row['control']->control_code }} · {{ $row['control']->title }} @if($row['task'])<div><a href="{{ route('remediation.show', $row['task']) }}">Remediation #{{ $row['task']->id }}</a></div>@endif</td><td>{{ $row['effective'] }} @if($row['reported'] !== $row['effective']) (reported {{ $row['reported'] }}) @endif</td><td>{{ $row['result']?->remediation_action ?: $row['control']->recommendation }}</td><td>{{ $row['result']?->remediation_owner ?: 'Unassigned' }} · {{ $row['result']?->remediation_due_on?->format('Y-m-d') ?? 'No due date' }} @if($row['result']?->remediation_due_on?->lt(today())) <span class="badge bad">Overdue</span>@endif</td></tr>
 @empty<tr><td colspan="4">No recorded gaps or unassessed checkpoints.</td></tr>@endforelse
 </tbody></table></section>
 @else

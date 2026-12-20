@@ -8,6 +8,7 @@ use App\Models\AssessmentResult;
 use App\Models\Institution;
 use App\Services\ComplianceScoringService;
 use App\Services\SecurityAuditLog;
+use App\Services\RemediationWorkflow;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -78,6 +79,7 @@ class AssessmentController extends Controller
             'results' => $assessment->results->keyBy('pci_control_id'),
             'score' => $scoring->calculate($assessment),
             'statuses' => ComplianceScoringService::STATUSES,
+            'tasks' => $assessment->remediationTasks()->get()->keyBy('pci_control_id'),
         ]);
     }
 
@@ -161,6 +163,11 @@ class AssessmentController extends Controller
                 $changes[$id] = ['status' => $status, 'notes' => $notes === '' ? null : $notes,
                     'remediation_owner' => $owner, 'remediation_due_on' => $due, 'remediation_action' => $action];
             }
+            if ($locked->isVersioned()) {
+                foreach ($changes as $id => $fields) {
+                    app(RemediationWorkflow::class)->checkDecision($locked, $id, $fields);
+                }
+            }
             foreach ($changes as $id => $fields) {
                 $result = AssessmentResult::firstOrNew(['assessment_id' => $locked->id, 'pci_control_id' => $id]);
                 $result->fill($fields);
@@ -168,6 +175,9 @@ class AssessmentController extends Controller
                     $result->assessed_by = $request->user()->id;
                     $result->assessed_at = now();
                     $result->save();
+                }
+                if ($locked->isVersioned()) {
+                    app(RemediationWorkflow::class)->syncGap($request, $locked, $result);
                 }
             }
             $locked->status = 'In progress';
@@ -186,6 +196,7 @@ class AssessmentController extends Controller
     {
         DB::transaction(function () use ($request, $assessment) {
             abort_if($assessment->evidence()->exists(), 409, 'Evidence history must be retained.');
+            abort_if($assessment->remediationTasks()->exists(), 409, 'Remediation history must be retained.');
             $assessment->delete();
             app(SecurityAuditLog::class)->web($request, 'assessments.destroy', resourceType: 'assessment',
                 resourceId: $assessment->id, institutionId: $assessment->institution_id, httpStatus: 302);

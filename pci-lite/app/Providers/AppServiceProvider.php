@@ -7,6 +7,7 @@ use App\Auth\Role;
 use App\Models\Assessment;
 use App\Models\Evidence;
 use App\Models\Institution;
+use App\Models\RemediationTask;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +38,10 @@ class AppServiceProvider extends ServiceProvider
         );
         Route::bind('evidence', fn (string $value) =>
             Evidence::visibleTo(request()->user())->findOrFail($this->institutionKey($value))
+        );
+
+        Route::bind('remediation', fn (string $value) =>
+            RemediationTask::visibleTo(request()->user())->findOrFail($this->institutionKey($value))
         );
 
         foreach (Permission::cases() as $permission) {

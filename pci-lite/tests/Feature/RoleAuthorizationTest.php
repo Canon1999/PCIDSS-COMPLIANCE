@@ -24,7 +24,7 @@ class RoleAuthorizationTest extends TestCase
         $reviewers = ['administrator', 'reviewer'];
         $everyone = ['administrator', 'assessor', 'reviewer', 'viewer'];
 
-        // This independent expected matrix covers every business route.
+        // This independent expected matrix covers the original workspace routes; remediation has its own workflow suite.
         $routes = [
             'dashboard' => ['GET', $everyone],
             'institutions.index' => ['GET', $everyone],

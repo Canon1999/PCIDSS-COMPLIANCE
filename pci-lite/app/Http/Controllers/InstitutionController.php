@@ -64,6 +64,7 @@ class InstitutionController extends Controller
     {
         DB::transaction(function () use ($request, $institution) {
             abort_if(\App\Models\Evidence::whereHas('assessment', fn ($q) => $q->where('institution_id', $institution->id))->exists(), 409, 'Evidence history must be retained.');
+            abort_if(\App\Models\RemediationTask::whereHas('assessment', fn ($q) => $q->where('institution_id', $institution->id))->exists(), 409, 'Remediation history must be retained.');
             $institution->delete();
             app(SecurityAuditLog::class)->web($request, 'institutions.destroy', resourceType: 'institution',
                 resourceId: $institution->id, institutionId: $institution->id, httpStatus: 302);

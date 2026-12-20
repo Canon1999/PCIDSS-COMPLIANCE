@@ -18,11 +18,15 @@ enum Role: string
                 Permission::WriteAssessments, Permission::DeleteAssessments,
                 Permission::UploadEvidence, Permission::DownloadEvidence,
                 Permission::ReviewEvidence, Permission::DeleteEvidence,
+                Permission::ManageRemediation,
+                Permission::WorkRemediation,
+                Permission::VerifyRemediation,
                 Permission::ExportReports,
             ],
             self::Assessor => [
                 Permission::ViewWorkspace, Permission::WriteAssessments,
                 Permission::UploadEvidence,
+                Permission::WorkRemediation,
             ],
             self::Reviewer => [
                 Permission::ViewWorkspace, Permission::DownloadEvidence,

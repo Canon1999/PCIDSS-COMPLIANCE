@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Assessment;
 use App\Models\Evidence;
 use App\Models\Institution;
+use App\Models\RemediationTask;
 use App\Services\SecurityAuditLog;
 use Closure;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ class AuditWorkspaceAccess
         $response = $next($request);
         $name = $request->route()?->getName();
 
-        if (! is_string($name) || ! preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|reports\.|login\.store$|logout$|mfa\.)/', $name)) {
+        if (! is_string($name) || ! preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|remediation\.|reports\.|login\.store$|logout$|mfa\.)/', $name)) {
             return $response;
         }
 
@@ -66,7 +67,7 @@ class AuditWorkspaceAccess
 
     private function target(Request $request, bool $authorized): array
     {
-        foreach (['institution', 'assessment', 'evidence'] as $type) {
+        foreach (['institution', 'assessment', 'evidence', 'remediation'] as $type) {
             $value = $request->route()->parameter($type);
             if ($value === null) {
                 continue;
@@ -78,7 +79,7 @@ class AuditWorkspaceAccess
                 if ($value instanceof Assessment) {
                     return [$type, $value->id, $value->institution_id];
                 }
-                if ($value instanceof Evidence) {
+                if ($value instanceof Evidence || $value instanceof RemediationTask) {
                     return [$type, $value->id, $value->assessment->institution_id];
                 }
             }

@@ -10,6 +10,7 @@ on:
       - phase5/account-security-mfa
       - phase6/secure-evidence-management
       - phase7/control-assessment-scoring
+      - phase8/remediation-risk-tracking
 
 permissions:
   contents: read
@@ -86,6 +87,9 @@ jobs:
 
       - name: Run assessment engine tests
         run: php artisan test --filter=ControlAssessmentEngineTest
+
+      - name: Run remediation and risk tracking tests
+        run: php artisan test --filter=RemediationWorkflowTest
 
       - name: Run full Laravel regression suite
         run: php artisan test

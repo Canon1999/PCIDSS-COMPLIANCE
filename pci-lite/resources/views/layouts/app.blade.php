@@ -37,6 +37,7 @@
             <div class="nav-label">Manage</div>
             <a href="{{ route('institutions.index') }}" class="{{ request()->routeIs('institutions.*') ? 'active' : '' }}">Institutions</a>
             <a href="{{ route('assessments.index') }}" class="{{ request()->routeIs('assessments.*') ? 'active' : '' }}">Assessments</a>
+            <a href="{{ route('remediation.index') }}" class="{{ request()->routeIs('remediation.*') ? 'active' : '' }}">Risk & remediation</a>
             <a href="{{ route('evidence.index') }}" class="{{ request()->routeIs('evidence.*') ? 'active' : '' }}">Evidence library</a>
             <a href="{{ route('mfa.stepup') }}">Security verification</a>
         </nav>

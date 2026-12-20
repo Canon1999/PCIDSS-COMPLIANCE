@@ -84,12 +84,19 @@ class ComplianceScoringService
         $controls = $assessment->catalog()->get();
         $valid = $this->catalogValid($assessment);
         $evidence = $this->evidenceCounts($assessment);
-        $rows = $controls->map(function ($control) use ($results, $evidence) {
+        $tasks = $assessment->remediationTasks()->with('evidence')->get()->keyBy('pci_control_id');
+        $rows = $controls->map(function ($control) use ($results, $evidence, $tasks) {
             $result = $results->get($control->id);
             $count = (int) ($evidence->get($control->id) ?? 0);
-            return ['control' => $control, 'result' => $result,
+            $effective = $this->effective($result, $count);
+            $task = $tasks->get($control->id);
+            if ($task && in_array($effective, ['Compliant', 'Not applicable'], true)
+                && ($effective !== 'Compliant' || ! $task->closureValid($this))) {
+                $effective = 'Not assessed';
+            }
+            return ['control' => $control, 'result' => $result, 'task' => $task,
                 'reported' => $result?->status ?? 'Not assessed',
-                'effective' => $this->effective($result, $count), 'evidence' => $count];
+                'effective' => $effective, 'evidence' => $count];
         });
         $summarize = function ($subset) {
             $counts = $subset->countBy('effective');

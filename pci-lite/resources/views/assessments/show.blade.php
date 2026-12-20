@@ -18,13 +18,14 @@
 @endforeach
 </tbody></table></section>
 @endif
+@php($editable = $controls->contains(fn ($control) => !$tasks->has($control->id)))
 @can('assessments.write')
 <form method="post" action="{{ route('assessments.results', $assessment) }}">
     @csrf
     @if(!$score['legacy'])<input type="hidden" name="revision" value="{{ $assessment->result_revision }}">@endif
 @endcan
 <section class="card" style="margin-top:20px">
-    <div class="section-head"><h2>Control assessment</h2>@can('assessments.write') <button class="button">Save results</button> @endcan</div>
+    <div class="section-head"><h2>Control assessment</h2>@can('assessments.write') @if($editable)<button class="button">Save results</button>@endif @endcan</div>
     <p class="subtle">V1: full credit for compliant checkpoints, half for partial, zero for non-compliant or unassessed. Only documented, evidence-supported N/A decisions leave the denominator. Compliant and N/A need independently reviewed clean evidence. Gaps need a remediation plan.</p>
     @foreach($controls->groupBy('requirement_number') as $number => $group)
         <h3>Requirement {{ $number }} · {{ $group->first()->category }}</h3>
@@ -35,15 +36,24 @@
                 <strong>{{ $control->control_code }} · {{ $control->title }}</strong>
                 <p class="subtle">{{ $control->description }}</p>
                 @if($row)
+                    @if($tasks->has($control->id))
+                    <p><a href="{{ route('remediation.show', $tasks[$control->id]) }}">View remediation task #{{ $tasks[$control->id]->id }}</a> · Manage plans and close gaps through the register.</p>
+                    @endif
                     <p>Effective: <strong>{{ $row['effective'] }}</strong> · {{ $row['evidence'] }} eligible evidence file(s) @if($row['reported'] !== $row['effective'])<span class="badge warn">Decision requires revalidation</span>@endif</p>
                     @if($control->recommendation)<p class="subtle">Suggested action: {{ $control->recommendation }}</p>@endif
                 @endif
                 @can('assessments.write')
+                @if($tasks->has($control->id))
+                <p>Reported: {{ $result?->status ?? 'Not assessed' }} · {{ $result?->notes ?? '—' }}</p>
+                @if($result?->remediation_action)<p>Action: {{ $result->remediation_action }} · {{ $result->remediation_owner }} · {{ $result->remediation_due_on?->format('Y-m-d') }}</p>@endif
+                <p class="subtle">Tracked checkpoint — manage changes and reopening through the linked remediation task.</p>
+                @else
                 <div class="field"><label for="status-{{ $control->id }}">Reported status</label><select id="status-{{ $control->id }}" name="statuses[{{ $control->id }}]">@foreach($statuses as $status)<option value="{{ $status }}" @selected(old('statuses.'.$control->id, $result?->status ?? 'Not assessed') === $status)>{{ $status }}</option>@endforeach</select></div>
                 <div class="field"><label>Decision rationale</label><textarea name="notes[{{ $control->id }}]" maxlength="1000">{{ old('notes.'.$control->id, $result?->notes) }}</textarea></div>
                 @if(!$score['legacy'])
                 <div class="form-grid"><div class="field"><label>Remediation owner (for a gap)</label><input name="remediation_owner[{{ $control->id }}]" maxlength="120" value="{{ old('remediation_owner.'.$control->id, $result?->remediation_owner) }}"></div><div class="field"><label>Due date</label><input name="remediation_due_on[{{ $control->id }}]" type="date" value="{{ old('remediation_due_on.'.$control->id, $result?->remediation_due_on?->format('Y-m-d')) }}"></div></div>
                 <div class="field"><label>Remediation action</label><textarea name="remediation_action[{{ $control->id }}]" maxlength="1000">{{ old('remediation_action.'.$control->id, $result?->remediation_action) }}</textarea></div>
+                @endif
                 @endif
                 @else
                 <p>Reported: {{ $result?->status ?? 'Not assessed' }} · {{ $result?->notes ?? '—' }}</p>
@@ -53,7 +63,7 @@
             </div>
         @endforeach
     @endforeach
-    @can('assessments.write') <button class="button">Save results</button> @endcan
+    @can('assessments.write') @if($editable)<button class="button">Save results</button>@endif @endcan
 </section>
 @can('assessments.write')
 </form>
