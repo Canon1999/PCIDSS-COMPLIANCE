@@ -16,6 +16,7 @@ Blade keeps the first version simple: form submissions use Laravel's normal CSRF
 
 ## Data relationships
 
+- Users and institutions have a many-to-many membership relationship via the institution_user table, with a unique composite key and cascading foreign keys.
 - An institution has many assessments.
 - An assessment has one result for each applicable PCI-Lite control and may have many evidence records.
 - A result belongs to one PCI-Lite control.
@@ -29,13 +30,13 @@ For this MVP, each applicable assessed control contributes 1 point when complian
 
 ## Before production
 
-Phase 1 adds session-based login and route authentication. Phase 2 adds role-based authorisation. Before production, add institution-level access boundaries, MFA, secure password recovery, account disablement and session revocation; protect uploaded files behind authorised routes and private object storage; add audit events and retention policies; configure backups, TLS, monitoring and secrets; test file upload/scan procedures; and review implementation against the organisation's applicable PCI DSS validation requirements. Never store sensitive authentication data or unmasked cardholder data in this app.
+Phase 1 adds session-based login and route authentication. Phase 2 adds role-based authorisation. Phase 3 adds institution-level access boundaries in the application. Before production, add MFA, secure password recovery, account disablement and session revocation; protect uploaded files behind authorised routes and private object storage; add audit events and retention policies; configure backups, TLS, monitoring and secrets; test file upload/scan procedures; and review implementation against the organisation's applicable PCI DSS validation requirements. Never store sensitive authentication data or unmasked cardholder data in this app.
 
 ## Phase 1 authentication
 
 Guest requests to business routes are redirected to GET /login (JSON requests receive 401). POST /login validates input and uses the web session guard to retrieve the user and verify the password hash. The controller normalizes email, rate-limits login attempts by source and account, and rotates the session identifier on success. Protected requests restore the user's identity from the server-side session. POST /logout invalidates that session and regenerates its CSRF token. The guest login routes and public health endpoint are the intentional public surface; the root redirects to the protected dashboard.
 
-There is no public account registration. A trusted operator provisions a named account using the interactive artisan command; the existing User model hashes the password. Phase 2 enforces global role permissions on business routes; institution-level permissions are not yet implemented.
+There is no public account registration. A trusted operator provisions a named account using the interactive artisan command; the existing User model hashes the password. Phase 2 enforces global role permissions on business routes; Phase 3 additionally checks institution membership.
 
 ## Phase 2 authorization
 
@@ -43,4 +44,25 @@ The role and permission enums define an allowlist. AppServiceProvider registers 
 
 User.role defaults to viewer at the database and model layers and is not mass assignable. Role provisioning and changes are trusted server CLI operations only. Invalid role values deny access. Global roles do not imply institution membership.
 
-Evidence upload assigns uploaded_by from the authenticated account and prohibits client-supplied review state. Review is a separate POST under a role-and-record gate, with an atomic conditional database update recording reviewer and timestamp. Self-review, legacy evidence without uploader attribution, repeated review and missing files are rejected. Reviewer and administrator can download via authenticated private-disk access. Role permissions do not establish tenant isolation or content safety scanning; legacy storage and orphan cleanup remain operational concerns. Production audit logging, revocation, and scope review remain pending.
+Evidence upload assigns uploaded_by from the authenticated account and prohibits client-supplied review state. Review is a separate POST under a role-and-record gate, with an atomic conditional database update recording reviewer and timestamp. Self-review, legacy evidence without uploader attribution, repeated review and missing files are rejected. Reviewer and administrator can download via authenticated private-disk access. Role permissions alone do not establish tenant isolation or content safety scanning; legacy storage and orphan cleanup remain operational concerns. Production audit logging, revocation, and scope review remain pending.
+
+## Phase 3 institution isolation
+
+```text
+Authenticated request (current user)
+  ├── Object URL: explicit model binding checks visibleTo(user)
+  │     └── Missing or foreign institution/assessment/evidence -> 404
+  ├── Role gates check action permission -> 403 if denied
+  └── Controller
+        ├── Collection: visibleTo(user) before pagination/aggregation
+        ├── Create/upload: resolve submitted parent with visibleTo(user)
+        └── Bound object: operate on its existing ownership chain
+```
+
+Institution is the tenant boundary. Assessment inherits the institution through its foreign key; evidence and assessment results inherit it through their parent assessment. `Institution::visibleTo` restricts the query to institutions whose membership relation includes the authenticated user. Assessment and Evidence scopes traverse their parents. The shared control catalogue is global and contains no institution-specific results. Laravel's explicit bindings in AppServiceProvider cover every existing object route; checks are server-side rather than dependent on hidden UI controls. Collection queries are explicitly scoped, including form selectors and dashboard metrics. Reports use the bound assessment and private downloads use the bound evidence. Successful workspace responses use private/no-store caching; the generic private local-disk serving route is disabled.
+
+Creation validates the submitted parent ID against membership before any side effect. Assessment ownership is fixed, even for members of both institutions. Evidence review also checks membership in its conditional update. Role gates remain unchanged in purpose, and self-review remains forbidden.
+
+Existing records receive no membership backfill. A trusted console operator can list institution IDs and grant/revoke memberships, and new institution creation atomically grants only its creator. The database pivot enforces uniqueness and referential integrity, not access policy. The user's role remains global across their memberships; there is no web-based membership management. Membership is queried from the database on each applicable request instead of relying on a session-stored institution list. Revocation applies to later requests but cannot recall downloads or guarantee cancellation of already-running requests.
+
+Future routes, jobs, exports and queries must explicitly preserve this ownership chain. There is no database row-level security, per-institution role assignment, dedicated tenant storage partition or membership audit trail yet. Test against the intended deployment database, reverse proxy, storage layout and concurrent grant/revoke scenarios before production.

@@ -10,18 +10,18 @@ use Illuminate\Support\Facades\Storage;
 
 class EvidenceController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         return view('evidence.index', [
-            'evidence' => Evidence::with(['assessment.institution', 'control'])->latest()->paginate(15),
+            'evidence' => Evidence::visibleTo($request->user())->with(['assessment.institution', 'control'])->latest()->paginate(15),
         ]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
         return view('evidence.form', [
             'evidence' => new Evidence,
-            'assessments' => Assessment::with('institution')->latest()->get(),
+            'assessments' => Assessment::visibleTo($request->user())->with('institution')->latest()->get(),
             'controls' => PciControl::orderBy('control_code')->get(),
         ]);
     }
@@ -29,7 +29,7 @@ class EvidenceController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'assessment_id' => ['required', 'exists:assessments,id'],
+            'assessment_id' => ['required', 'integer', 'min:1'],
             'pci_control_id' => ['nullable', 'exists:pci_controls,id'],
             'title' => ['required', 'string', 'max:255'],
             'evidence_type' => ['required', 'string', 'max:255'],
@@ -39,11 +39,13 @@ class EvidenceController extends Controller
             'reviewed_by' => ['prohibited'],
             'reviewed_at' => ['prohibited'],
         ]);
+        // Resolve ownership before writing a file to disk.
+        $assessment = Assessment::visibleTo($request->user())->findOrFail($data['assessment_id']);
         $file = $request->file('file');
         $path = $file->store('evidence', 'local');
         abort_if($path === false, 500, 'Evidence storage failed.');
         $evidence = new Evidence([
-            'assessment_id' => $data['assessment_id'],
+            'assessment_id' => $assessment->getKey(),
             'pci_control_id' => $data['pci_control_id'] ?? null,
             'title' => $data['title'],
             'evidence_type' => $data['evidence_type'],
@@ -75,7 +77,7 @@ class EvidenceController extends Controller
         // against a concurrent review overwriting the first reviewer.
         abort_unless(Storage::disk('local')->exists($evidence->file_path), 404);
         $reviewer = $request->user()->getKey();
-        $updated = Evidence::whereKey($evidence->getKey())
+        $updated = Evidence::visibleTo($request->user())->whereKey($evidence->getKey())
             ->whereNotNull('uploaded_by')
             ->where('uploaded_by', '!=', $reviewer)
             ->whereNull('reviewed_at')

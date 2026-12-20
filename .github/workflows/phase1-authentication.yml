@@ -1,10 +1,11 @@
-name: PCI-Lite authentication and authorization tests
+name: PCI-Lite authentication, authorization and isolation tests
 
 on:
   push:
     branches:
       - phase1/authentication
       - phase2/role-based-access-control
+      - phase3/institution-isolation
 
 permissions:
   contents: read
@@ -63,6 +64,9 @@ jobs:
 
       - name: Run role authorization matrix
         run: php artisan test --filter=RoleAuthorizationTest
+
+      - name: Run institution isolation tests
+        run: php artisan test --filter=InstitutionIsolationTest
 
       - name: Run full Laravel regression suite
         run: php artisan test

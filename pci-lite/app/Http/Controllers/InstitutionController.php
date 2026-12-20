@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Institution;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class InstitutionController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return view('institutions.index', ['institutions' => Institution::withCount('assessments')->latest()->paginate(15)]);
+        return view('institutions.index', ['institutions' => Institution::visibleTo($request->user())->withCount('assessments')->latest()->paginate(15)]);
     }
 
     public function create()
@@ -25,7 +26,11 @@ class InstitutionController extends Controller
             'status' => ['required', 'in:Active,Inactive'],
             'notes' => ['nullable', 'string'],
         ]);
-        Institution::create($data);
+        DB::transaction(function () use ($data, $request) {
+            $institution = Institution::create($data);
+            // Only the creating administrator becomes a member automatically.
+            $institution->members()->attach($request->user()->getKey());
+        });
 
         return redirect()->route('institutions.index')->with('success', 'Institution created.');
     }

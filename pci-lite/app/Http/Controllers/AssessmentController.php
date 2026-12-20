@@ -8,42 +8,50 @@ use App\Models\Institution;
 use App\Models\PciControl;
 use App\Services\ComplianceScoringService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AssessmentController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         return view('assessments.index', [
-            'assessments' => Assessment::with(['institution', 'results'])->latest()->paginate(15),
+            'assessments' => Assessment::visibleTo($request->user())->with(['institution', 'results'])->latest()->paginate(15),
         ]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
         return view('assessments.form', [
             'assessment' => new Assessment(['assessment_date' => now()->toDateString(), 'status' => 'Draft']),
-            'institutions' => Institution::orderBy('name')->get(),
+            'institutions' => Institution::visibleTo($request->user())->orderBy('name')->get(),
         ]);
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
-            'institution_id' => ['required', 'exists:institutions,id'],
+            'institution_id' => ['required', 'integer', 'min:1'],
             'title' => ['required', 'string', 'max:255'],
             'assessment_date' => ['required', 'date'],
             'status' => ['required', Rule::in(['Draft', 'In progress', 'Completed'])],
             'summary' => ['nullable', 'string'],
         ]);
-        $assessment = Assessment::create($data);
-        foreach (PciControl::pluck('id') as $controlId) {
-            AssessmentResult::create([
-                'assessment_id' => $assessment->id,
-                'pci_control_id' => $controlId,
-                'status' => 'Not assessed',
-            ]);
-        }
+        // The submitted ID is not proof of membership.
+        $institution = Institution::visibleTo($request->user())->findOrFail($data['institution_id']);
+        $data['institution_id'] = $institution->getKey();
+        $assessment = DB::transaction(function () use ($data) {
+            $assessment = Assessment::create($data);
+            foreach (PciControl::pluck('id') as $controlId) {
+                AssessmentResult::create([
+                    'assessment_id' => $assessment->id,
+                    'pci_control_id' => $controlId,
+                    'status' => 'Not assessed',
+                ]);
+            }
+
+            return $assessment;
+        });
 
         return redirect()->route('assessments.show', $assessment)->with('success', 'Assessment created.');
     }
@@ -65,19 +73,20 @@ class AssessmentController extends Controller
     {
         return view('assessments.form', [
             'assessment' => $assessment,
-            'institutions' => Institution::orderBy('name')->get(),
         ]);
     }
 
     public function update(Request $request, Assessment $assessment)
     {
         $data = $request->validate([
-            'institution_id' => ['required', 'exists:institutions,id'],
+            'institution_id' => ['sometimes', 'required', 'integer', Rule::in([$assessment->institution_id])],
             'title' => ['required', 'string', 'max:255'],
             'assessment_date' => ['required', 'date'],
             'status' => ['required', Rule::in(['Draft', 'In progress', 'Completed'])],
             'summary' => ['nullable', 'string'],
         ]);
+        // A record and its evidence must never be transferred between tenants.
+        unset($data['institution_id']);
         $assessment->update($data);
 
         return redirect()->route('assessments.show', $assessment)->with('success', 'Assessment updated.');

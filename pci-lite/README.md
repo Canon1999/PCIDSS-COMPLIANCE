@@ -15,6 +15,9 @@ cp .env.example .env
 php artisan key:generate
 php artisan migrate --seed
 php artisan pci-lite:create-user you@example.test --role=administrator
+php artisan pci-lite:institutions
+# Replace 1 with the intended demo institution ID from the list.
+php artisan pci-lite:membership you@example.test 1 grant
 php artisan serve
 ```
 
@@ -45,7 +48,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for architecture decisions, s
 
 ## Security and scope
 
-This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session authentication and Phase 2 adds global role-based authorization. All permitted reads still span every institution; do not grant accounts to untrusted users. Tenant isolation, MFA, recovery, account disablement, audit logging, retention controls, malware scanning, and production file delivery are not implemented. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
+This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session authentication and Phase 2 adds global role-based authorization. Phase 3 introduces explicit institution membership for institution-owned records, including reports and evidence. MFA, recovery, account disablement, audit logging, retention controls, malware scanning, and production file delivery remain unimplemented. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
 
 ### Authentication configuration
 
@@ -65,4 +68,23 @@ php artisan pci-lite:set-role member@example.test reviewer
 
 The last command asks for confirmation. Without --role, new accounts are viewers. Roles are global and are checked on the server, not accepted from browser input. Administrator manages institutions and destructive actions; assessor writes assessments and uploads evidence; reviewer downloads and reviews other users' evidence and exports CSV; viewer reads only. Administrator has the explicit permissions of the other roles but cannot review their own evidence. Existing uploads without recorded uploader identity are flagged as legacy and must be re-uploaded before independent review; historical database values are preserved.
 
-Run php artisan test --filter=RoleAuthorizationTest and php artisan test. Keep this prototype private until tenant isolation and the remaining production controls are implemented.
+Run php artisan test --filter=RoleAuthorizationTest and php artisan test. Keep this prototype private until the remaining production controls are implemented and validated.
+
+### Phase 3: institution isolation
+
+Role permission determines **what** a user can do, and institution membership determines **where**. Both are required. The shared control catalogue is not institution-specific. Administrators have no bypass for existing institution records. A new institution grants membership only to its creating administrator, in the same database transaction.
+
+The migration adds an empty membership table; no users are assigned access to existing institutions automatically. Back up the database before applying migrations, and explicitly provision each intended membership, using trusted server access:
+
+```bash
+php artisan migrate
+php artisan pci-lite:institutions
+php artisan pci-lite:membership assessor@example.test 1 grant
+php artisan pci-lite:membership assessor@example.test 1 revoke
+```
+
+Replace the email and ID with the intended user and institution. The membership command prompts for confirmation. Multiple memberships are supported; a user's global role applies to all assigned institutions. New or unassigned users see an empty institution workspace. A membership change takes effect on subsequent requests without requiring re-login. Users cannot grant themselves access through the web UI.
+
+Lists, dashboard counts and scores, submitted parent IDs, direct links, downloads and exports are checked against membership. Foreign and missing route records return 404 for authenticated users; insufficient role permission on an assigned record returns 403. An assessment's institution cannot be changed after creation. Generic private-disk file serving is disabled; evidence is downloaded only through its authorized record route.
+
+Run `php artisan test --filter=InstitutionIsolationTest` and the full test suite before using the feature. This is application-layer isolation, not database row-level security. Never use real cardholder data. Already downloaded files or an in-flight request cannot be recalled by a membership change; concurrent revocation and production infrastructure require additional validation.

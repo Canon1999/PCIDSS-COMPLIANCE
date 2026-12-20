@@ -6,12 +6,13 @@ use App\Models\Assessment;
 use App\Models\Institution;
 use App\Models\PciControl;
 use App\Services\ComplianceScoringService;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function index(ComplianceScoringService $scoring)
+    public function index(Request $request, ComplianceScoringService $scoring)
     {
-        $assessments = Assessment::with(['institution', 'results'])->latest()->get();
+        $assessments = Assessment::visibleTo($request->user())->with(['institution', 'results'])->latest()->get();
         $scores = $assessments->mapWithKeys(fn ($assessment) => [
             $assessment->id => $scoring->calculate($assessment),
         ]);
@@ -19,7 +20,7 @@ class DashboardController extends Controller
         $gaps = $scores->sum('gaps');
 
         return view('dashboard', [
-            'institutions' => Institution::count(),
+            'institutions' => Institution::visibleTo($request->user())->count(),
             'controls' => PciControl::count(),
             'assessments' => $assessments,
             'scores' => $scores,

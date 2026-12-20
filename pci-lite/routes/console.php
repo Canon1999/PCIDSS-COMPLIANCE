@@ -2,6 +2,7 @@
 
 use App\Auth\Role;
 use App\Models\User;
+use App\Models\Institution;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Validator;
@@ -88,3 +89,49 @@ Artisan::command('pci-lite:set-role {email} {role}', function () {
 
     return 0;
 })->purpose('Change a named user role interactively (trusted operator only)');
+
+// Only trusted server operators may assign memberships; web roles cannot grant them.
+Artisan::command('pci-lite:membership {email} {institution} {action}', function () {
+    $action = (string) $this->argument('action');
+    if (! in_array($action, ['grant', 'revoke'], true)) {
+        $this->error('Action must be grant or revoke.');
+
+        return 1;
+    }
+
+    $email = Str::lower(trim((string) $this->argument('email')));
+    $institutionId = filter_var($this->argument('institution'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($institutionId === false) {
+        $this->error('Institution must be a positive numeric ID.');
+
+        return 1;
+    }
+    $user = User::where('email', $email)->first();
+    $institution = Institution::find($institutionId);
+    if ($user === null || $institution === null) {
+        $this->error('User or institution not found.');
+
+        return 1;
+    }
+
+    if (! $this->confirm(ucfirst($action)." {$user->email} access to institution #{$institution->id} ({$institution->name})?")) {
+        $this->info('No change made.');
+
+        return 1;
+    }
+
+    if ($action === 'grant') {
+        $user->institutions()->syncWithoutDetaching([$institution->id]);
+    } else {
+        $user->institutions()->detach($institution->id);
+    }
+    $this->info('Membership updated.');
+
+    return 0;
+})->purpose('Grant or revoke a named user institution membership (trusted operator only)');
+
+Artisan::command('pci-lite:institutions', function () {
+    $this->table(['ID', 'Institution'], Institution::orderBy('id')->get(['id', 'name'])->map(fn ($institution) => [
+        $institution->id, $institution->name,
+    ])->all());
+})->purpose('List institution IDs for trusted server operators');

@@ -4,9 +4,12 @@ namespace App\Providers;
 
 use App\Auth\Permission;
 use App\Auth\Role;
+use App\Models\Assessment;
 use App\Models\Evidence;
+use App\Models\Institution;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -24,6 +27,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Authentication precedes SubstituteBindings; outsiders see the same 404
+        // as a missing record. No role (including administrator) bypasses this.
+        Route::bind('institution', fn (string $value) =>
+            Institution::visibleTo(request()->user())->findOrFail($this->institutionKey($value))
+        );
+        Route::bind('assessment', fn (string $value) =>
+            Assessment::visibleTo(request()->user())->findOrFail($this->institutionKey($value))
+        );
+        Route::bind('evidence', fn (string $value) =>
+            Evidence::visibleTo(request()->user())->findOrFail($this->institutionKey($value))
+        );
+
         foreach (Permission::cases() as $permission) {
             if ($permission === Permission::ReviewEvidence) {
                 continue;
@@ -37,9 +52,18 @@ class AppServiceProvider extends ServiceProvider
         // No administrator shortcut: separation of duties applies to every reviewer.
         Gate::define(Permission::ReviewEvidence->value, fn (User $user, Evidence $evidence): bool =>
             Role::permits($user->role, Permission::ReviewEvidence)
+            && Evidence::visibleTo($user)->whereKey($evidence->getKey())->exists()
             && $evidence->uploaded_by !== null
             && (int) $evidence->uploaded_by !== (int) $user->getKey()
             && $evidence->reviewed_at === null
         );
+    }
+
+    private function institutionKey(string $value): int
+    {
+        $key = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($key === false, 404);
+
+        return $key;
     }
 }

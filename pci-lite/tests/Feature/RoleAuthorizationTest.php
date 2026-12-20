@@ -66,6 +66,7 @@ class RoleAuthorizationTest extends TestCase
         Storage::fake('local');
         $uploader = User::factory()->create(['role' => 'assessor']);
         $institution = Institution::create(['name' => 'Demo Bank', 'institution_type' => 'Bank', 'status' => 'Active']);
+        $uploader->institutions()->attach($institution->id);
         $assessment = Assessment::create([
             'institution_id' => $institution->id,
             'title' => 'Original assessment',
@@ -89,11 +90,19 @@ class RoleAuthorizationTest extends TestCase
         return [$uploader, $institution, $assessment, $control, $evidence];
     }
 
+    private function member(Institution $institution, array $attributes): User
+    {
+        $user = User::factory()->create($attributes);
+        $user->institutions()->attach($institution->id);
+
+        return $user;
+    }
+
     #[DataProvider('permissions')]
     public function test_http_permission_matrix(string $role, string $routeName, string $method, bool $allowed): void
     {
         [, $institution, $assessment, $control, $evidence] = $this->fixture();
-        $actor = User::factory()->create(['role' => $role]);
+        $actor = $this->member($institution, ['role' => $role]);
         $this->actingAs($actor);
 
         $parameters = match ($routeName) {
@@ -169,8 +178,8 @@ class RoleAuthorizationTest extends TestCase
 
     public function test_upload_cannot_forge_review_or_actor_fields(): void
     {
-        [, , $assessment, , $evidence] = $this->fixture();
-        $actor = User::factory()->create(['role' => 'assessor']);
+        [, $institution, $assessment, , $evidence] = $this->fixture();
+        $actor = $this->member($institution, ['role' => 'assessor']);
         $this->actingAs($actor)->post(route('evidence.store'), [
             'assessment_id' => $assessment->id, 'title' => 'Forged review',
             'evidence_type' => 'Document', 'file' => UploadedFile::fake()->createWithContent('new.txt', 'Synthetic'),
@@ -195,11 +204,11 @@ class RoleAuthorizationTest extends TestCase
 
     public function test_legacy_and_already_reviewed_evidence_cannot_be_reviewed(): void
     {
-        [, , , , $evidence] = $this->fixture();
-        $reviewer = User::factory()->create(['role' => 'reviewer']);
+        [, $institution, , , $evidence] = $this->fixture();
+        $reviewer = $this->member($institution, ['role' => 'reviewer']);
         $this->actingAs($reviewer)->post(route('evidence.review', $evidence))->assertRedirect();
         $reviewedAt = $evidence->fresh()->reviewed_at;
-        $this->actingAs(User::factory()->create(['role' => 'administrator']))
+        $this->actingAs($this->member($institution, ['role' => 'administrator']))
             ->post(route('evidence.review', $evidence))->assertForbidden();
         $this->assertSame($reviewer->id, $evidence->fresh()->reviewed_by);
         $this->assertEquals($reviewedAt, $evidence->fresh()->reviewed_at);
@@ -211,9 +220,9 @@ class RoleAuthorizationTest extends TestCase
 
     public function test_missing_evidence_file_cannot_be_reviewed_or_downloaded(): void
     {
-        [, , , , $evidence] = $this->fixture();
+        [, $institution, , , $evidence] = $this->fixture();
         Storage::disk('local')->delete($evidence->file_path);
-        $this->actingAs(User::factory()->create(['role' => 'reviewer']))
+        $this->actingAs($this->member($institution, ['role' => 'reviewer']))
             ->get(route('evidence.download', $evidence))->assertNotFound();
         $this->post(route('evidence.review', $evidence))->assertNotFound();
         $this->assertFalse($evidence->fresh()->validated);
@@ -233,8 +242,8 @@ class RoleAuthorizationTest extends TestCase
 
     public function test_viewer_interface_hides_writes_but_preserves_read_only_results(): void
     {
-        [, , $assessment] = $this->fixture();
-        $this->actingAs(User::factory()->create(['role' => 'viewer']))
+        [, $institution, $assessment] = $this->fixture();
+        $this->actingAs($this->member($institution, ['role' => 'viewer']))
             ->get(route('dashboard'))->assertOk()->assertDontSee('New assessment');
         $this->get(route('assessments.show', $assessment))->assertOk()
             ->assertDontSee('Save results')->assertDontSee('Upload evidence')->assertSee('Not assessed');
@@ -271,7 +280,7 @@ class RoleAuthorizationTest extends TestCase
     public function test_patch_is_protected_and_demotion_removes_write_permission(): void
     {
         [, $institution, $assessment] = $this->fixture();
-        $actor = User::factory()->create(['role' => 'assessor']);
+        $actor = $this->member($institution, ['role' => 'assessor']);
         $data = [
             'institution_id' => $institution->id, 'title' => 'Allowed change',
             'assessment_date' => '2026-01-15', 'status' => 'Draft',

@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EvidenceController;
 use App\Http\Controllers\InstitutionController;
 use App\Http\Controllers\ReportController;
+use App\Http\Middleware\PrivateWorkspaceResponse;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('dashboard'));
@@ -16,7 +17,7 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
-    Route::middleware('can:workspace.view')->group(function () {
+    Route::middleware(['can:workspace.view', PrivateWorkspaceResponse::class])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
         Route::get('/institutions', [InstitutionController::class, 'index'])->name('institutions.index');
