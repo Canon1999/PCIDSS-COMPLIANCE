@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Overview')
 @section('content')
-<div class="topbar"><div><div class="eyebrow">COMPLIANCE WORKSPACE</div><h1 class="title">Overview</h1></div><a class="button" href="{{ route('assessments.create') }}">＋ New assessment</a></div>
+<div class="topbar"><div><div class="eyebrow">COMPLIANCE WORKSPACE</div><h1 class="title">Overview</h1></div>@can('assessments.write') <a class="button" href="{{ route('assessments.create') }}">＋ New assessment</a> @endcan</div>
 <div class="grid stats">
     <div class="card"><div class="stat-label">Institutions</div><div class="stat-value">{{ $institutions }}</div><div class="stat-note">Organisations in workspace</div></div>
     <div class="card"><div class="stat-label">PCI controls</div><div class="stat-value">{{ $controls }}</div><div class="stat-note">Across 12 requirements</div></div>

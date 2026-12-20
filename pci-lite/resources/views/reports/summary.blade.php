@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Assessment report')
 @section('content')
-<div class="topbar"><div><div class="eyebrow">ASSESSMENT REPORT · {{ $assessment->institution->name }}</div><h1 class="title">{{ $assessment->title }}</h1><p class="subtle">{{ $assessment->assessment_date->format('M j, Y') }} · {{ $assessment->status }}</p></div><div class="toolbar"><a class="button secondary" href="{{ route('assessments.show', $assessment) }}">Assessment</a><a class="button" href="{{ route('reports.csv', $assessment) }}">Export CSV</a></div></div>
+<div class="topbar"><div><div class="eyebrow">ASSESSMENT REPORT · {{ $assessment->institution->name }}</div><h1 class="title">{{ $assessment->title }}</h1><p class="subtle">{{ $assessment->assessment_date->format('M j, Y') }} · {{ $assessment->status }}</p></div><div class="toolbar"><a class="button secondary" href="{{ route('assessments.show', $assessment) }}">Assessment</a>@can('reports.export') <a class="button" href="{{ route('reports.csv', $assessment) }}">Export CSV</a> @endcan</div></div>
 <div class="grid stats">
     <div class="card"><div class="stat-label">Compliance score</div><div class="stat-value">{{ $score['score'] }}%</div></div>
     <div class="card"><div class="stat-label">Compliant</div><div class="stat-value">{{ $score['compliant'] }}</div></div>

@@ -8,7 +8,7 @@
     <div class="field"><label for="pci_control_id">Related control (optional)</label><select id="pci_control_id" name="pci_control_id"><option value="">General assessment evidence</option>@foreach($controls as $control)<option value="{{ $control->id }}" @selected(old('pci_control_id') == $control->id)>{{ $control->control_code }} — {{ $control->title }}</option>@endforeach</select></div>
     <div class="form-grid"><div class="field"><label for="title">Evidence title</label><input id="title" name="title" required value="{{ old('title') }}"></div><div class="field"><label for="evidence_type">Document type</label><input id="evidence_type" name="evidence_type" required value="{{ old('evidence_type', 'Document') }}"></div></div>
     <div class="field"><label for="file">File (PDF, image, spreadsheet, Word or text; max 10 MB)</label><input id="file" type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.xlsx,.doc,.docx,.txt"></div>
-    <div class="field"><label><input type="checkbox" name="validated" value="1" @checked(old('validated'))> Mark as reviewed</label></div>
+    <p class="subtle">Uploads are pending review until a different authorized reviewer confirms them.</p>
     <button class="button">Upload evidence</button> <a class="button secondary" href="{{ route('evidence.index') }}">Cancel</a>
 </form>
 @endsection

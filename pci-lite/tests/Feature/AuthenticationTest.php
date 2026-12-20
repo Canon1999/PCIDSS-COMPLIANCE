@@ -28,10 +28,11 @@ class AuthenticationTest extends TestCase
             return preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|reports\.)/', $route->getName() ?? '');
         });
 
-        $this->assertCount(21, $businessRoutes);
+        $this->assertCount(23, $businessRoutes);
 
         foreach ($businessRoutes as $route) {
             $this->assertContains('auth', $route->gatherMiddleware(), $route->getName());
+            $this->assertContains('can:workspace.view', $route->gatherMiddleware(), $route->getName());
         }
     }
 
@@ -47,7 +48,7 @@ class AuthenticationTest extends TestCase
             ['/dashboard'], ['/institutions'], ['/institutions/create'],
             ['/institutions/1/edit'], ['/assessments'], ['/assessments/create'],
             ['/assessments/1'], ['/assessments/1/edit'], ['/evidence'],
-            ['/evidence/create'], ['/reports/1'], ['/reports/1/csv'],
+            ['/evidence/create'], ['/evidence/1/download'], ['/reports/1'], ['/reports/1/csv'],
         ];
     }
 

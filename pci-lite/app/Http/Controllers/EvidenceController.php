@@ -34,21 +34,59 @@ class EvidenceController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'evidence_type' => ['required', 'string', 'max:255'],
             'file' => ['required', 'file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,xlsx,doc,docx,txt'],
-            'validated' => ['nullable', 'boolean'],
+            'validated' => ['prohibited'],
+            'uploaded_by' => ['prohibited'],
+            'reviewed_by' => ['prohibited'],
+            'reviewed_at' => ['prohibited'],
         ]);
         $file = $request->file('file');
         $path = $file->store('evidence', 'local');
-        Evidence::create([
+        abort_if($path === false, 500, 'Evidence storage failed.');
+        $evidence = new Evidence([
             'assessment_id' => $data['assessment_id'],
             'pci_control_id' => $data['pci_control_id'] ?? null,
             'title' => $data['title'],
             'evidence_type' => $data['evidence_type'],
             'file_name' => $file->getClientOriginalName(),
             'file_path' => $path,
-            'validated' => $request->boolean('validated'),
         ]);
+        $evidence->validated = false;
+        $evidence->uploaded_by = $request->user()->getKey();
+        $evidence->save();
 
         return redirect()->route('evidence.index')->with('success', 'Evidence uploaded.');
+    }
+
+    public function download(Evidence $evidence)
+    {
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($evidence->file_path), 404);
+
+        // Use the generated storage filename rather than untrusted client headers.
+        return $disk->download($evidence->file_path, basename($evidence->file_path), [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function review(Request $request, Evidence $evidence)
+    {
+        // The route gate checks role and object; conditional update also protects
+        // against a concurrent review overwriting the first reviewer.
+        abort_unless(Storage::disk('local')->exists($evidence->file_path), 404);
+        $reviewer = $request->user()->getKey();
+        $updated = Evidence::whereKey($evidence->getKey())
+            ->whereNotNull('uploaded_by')
+            ->where('uploaded_by', '!=', $reviewer)
+            ->whereNull('reviewed_at')
+            ->update([
+                'validated' => true,
+                'reviewed_by' => $reviewer,
+                'reviewed_at' => now(),
+            ]);
+        abort_unless($updated === 1, 409, 'Evidence is no longer eligible for review.');
+
+        return redirect()->route('evidence.index')->with('success', 'Evidence marked as reviewed.');
     }
 
     public function destroy(Evidence $evidence)

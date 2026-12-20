@@ -1,9 +1,10 @@
-name: Phase 1 authentication tests
+name: PCI-Lite authentication and authorization tests
 
 on:
   push:
     branches:
       - phase1/authentication
+      - phase2/role-based-access-control
 
 permissions:
   contents: read
@@ -59,6 +60,9 @@ jobs:
 
       - name: Run authentication regression tests
         run: php artisan test --filter=AuthenticationTest
+
+      - name: Run role authorization matrix
+        run: php artisan test --filter=RoleAuthorizationTest
 
       - name: Run full Laravel regression suite
         run: php artisan test

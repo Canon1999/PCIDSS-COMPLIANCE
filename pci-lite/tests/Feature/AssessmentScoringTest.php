@@ -26,7 +26,7 @@ class AssessmentScoringTest extends TestCase
             'category' => 'Network security',
         ]);
 
-        $response = $this->actingAs(User::factory()->create())->post(route('assessments.store'), [
+        $response = $this->actingAs(User::factory()->create(['role' => 'assessor']))->post(route('assessments.store'), [
             'institution_id' => $institution->id,
             'title' => 'Annual review',
             'assessment_date' => '2026-01-15',
@@ -94,7 +94,7 @@ class AssessmentScoringTest extends TestCase
             'category' => 'Network security',
         ]);
 
-        $this->actingAs(User::factory()->create())->post(route('assessments.results', $assessment), [
+        $this->actingAs(User::factory()->create(['role' => 'assessor']))->post(route('assessments.results', $assessment), [
             'statuses' => [$control->id => 'Certified'],
         ])->assertSessionHasErrors('statuses.'.$control->id);
     }

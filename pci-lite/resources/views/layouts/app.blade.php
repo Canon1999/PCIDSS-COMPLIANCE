@@ -41,7 +41,7 @@
         </nav>
         @auth
             <div style="margin:30px 12px 0;border-top:1px solid #345146;padding-top:16px">
-                <div style="font-size:13px;color:#dce9e3;overflow-wrap:anywhere">{{ auth()->user()->name }}</div>
+                <div style="font-size:13px;color:#dce9e3;overflow-wrap:anywhere">{{ auth()->user()->name }}</div><div style="font-size:12px;color:#b8c9c1;margin-top:4px">{{ ucfirst(auth()->user()->role) }}</div>
                 <form method="post" action="{{ route('logout') }}" style="margin-top:10px">
                     @csrf
                     <button type="submit" class="button secondary">Sign out</button>

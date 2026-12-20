@@ -29,10 +29,18 @@ For this MVP, each applicable assessed control contributes 1 point when complian
 
 ## Before production
 
-Phase 1 adds session-based login and route authentication. Before production, add role-based authorisation and institution-level access boundaries, MFA, secure password recovery, account disablement and session revocation; protect uploaded files behind authorised routes and private object storage; add audit events and retention policies; configure backups, TLS, monitoring and secrets; test file upload/scan procedures; and review implementation against the organisation's applicable PCI DSS validation requirements. Never store sensitive authentication data or unmasked cardholder data in this app.
+Phase 1 adds session-based login and route authentication. Phase 2 adds role-based authorisation. Before production, add institution-level access boundaries, MFA, secure password recovery, account disablement and session revocation; protect uploaded files behind authorised routes and private object storage; add audit events and retention policies; configure backups, TLS, monitoring and secrets; test file upload/scan procedures; and review implementation against the organisation's applicable PCI DSS validation requirements. Never store sensitive authentication data or unmasked cardholder data in this app.
 
 ## Phase 1 authentication
 
 Guest requests to business routes are redirected to GET /login (JSON requests receive 401). POST /login validates input and uses the web session guard to retrieve the user and verify the password hash. The controller normalizes email, rate-limits login attempts by source and account, and rotates the session identifier on success. Protected requests restore the user's identity from the server-side session. POST /logout invalidates that session and regenerates its CSRF token. The guest login routes and public health endpoint are the intentional public surface; the root redirects to the protected dashboard.
 
-There is no public account registration. A trusted operator provisions a named account using the interactive artisan command; the existing User model hashes the password. Login does NOT yet enforce roles or institution-level permissions.
+There is no public account registration. A trusted operator provisions a named account using the interactive artisan command; the existing User model hashes the password. Phase 2 enforces global role permissions on business routes; institution-level permissions are not yet implemented.
+
+## Phase 2 authorization
+
+The role and permission enums define an allowlist. AppServiceProvider registers each permission as a Laravel gate; each business route requires auth and can:workspace.view, with an additional permission for writes, deletes, downloads and reports. A denied gate returns 403 before the controller runs. The Blade @can checks hide unavailable actions and render assessment results read-only, but are not the security boundary.
+
+User.role defaults to viewer at the database and model layers and is not mass assignable. Role provisioning and changes are trusted server CLI operations only. Invalid role values deny access. Global roles do not imply institution membership.
+
+Evidence upload assigns uploaded_by from the authenticated account and prohibits client-supplied review state. Review is a separate POST under a role-and-record gate, with an atomic conditional database update recording reviewer and timestamp. Self-review, legacy evidence without uploader attribution, repeated review and missing files are rejected. Reviewer and administrator can download via authenticated private-disk access. Role permissions do not establish tenant isolation or content safety scanning; legacy storage and orphan cleanup remain operational concerns. Production audit logging, revocation, and scope review remain pending.

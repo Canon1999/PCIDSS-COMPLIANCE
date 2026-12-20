@@ -16,13 +16,41 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-    Route::resource('institutions', InstitutionController::class)->except(['show']);
-    Route::resource('assessments', AssessmentController::class);
-    Route::post('/assessments/{assessment}/results', [AssessmentController::class, 'saveResults'])->name('assessments.results');
-    Route::resource('evidence', EvidenceController::class)->except(['show', 'edit', 'update']);
-    Route::get('/reports/{assessment}', [ReportController::class, 'summary'])->name('reports.summary');
-    Route::get('/reports/{assessment}/csv', [ReportController::class, 'csv'])->name('reports.csv');
+    Route::middleware('can:workspace.view')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('/institutions', [InstitutionController::class, 'index'])->name('institutions.index');
+        Route::middleware('can:institutions.manage')->group(function () {
+            Route::get('/institutions/create', [InstitutionController::class, 'create'])->name('institutions.create');
+            Route::post('/institutions', [InstitutionController::class, 'store'])->name('institutions.store');
+            Route::get('/institutions/{institution}/edit', [InstitutionController::class, 'edit'])->name('institutions.edit');
+            Route::match(['put', 'patch'], '/institutions/{institution}', [InstitutionController::class, 'update'])->name('institutions.update');
+            Route::delete('/institutions/{institution}', [InstitutionController::class, 'destroy'])->name('institutions.destroy');
+        });
+
+        Route::get('/assessments', [AssessmentController::class, 'index'])->name('assessments.index');
+        Route::middleware('can:assessments.write')->group(function () {
+            Route::get('/assessments/create', [AssessmentController::class, 'create'])->name('assessments.create');
+            Route::post('/assessments', [AssessmentController::class, 'store'])->name('assessments.store');
+            Route::get('/assessments/{assessment}/edit', [AssessmentController::class, 'edit'])->name('assessments.edit');
+            Route::match(['put', 'patch'], '/assessments/{assessment}', [AssessmentController::class, 'update'])->name('assessments.update');
+            Route::post('/assessments/{assessment}/results', [AssessmentController::class, 'saveResults'])->name('assessments.results');
+        });
+        Route::get('/assessments/{assessment}', [AssessmentController::class, 'show'])->name('assessments.show');
+        Route::delete('/assessments/{assessment}', [AssessmentController::class, 'destroy'])->middleware('can:assessments.delete')->name('assessments.destroy');
+
+        Route::get('/evidence', [EvidenceController::class, 'index'])->name('evidence.index');
+        Route::middleware('can:evidence.upload')->group(function () {
+            Route::get('/evidence/create', [EvidenceController::class, 'create'])->name('evidence.create');
+            Route::post('/evidence', [EvidenceController::class, 'store'])->name('evidence.store');
+        });
+        Route::get('/evidence/{evidence}/download', [EvidenceController::class, 'download'])->middleware('can:evidence.download')->name('evidence.download');
+        Route::post('/evidence/{evidence}/review', [EvidenceController::class, 'review'])->middleware('can:evidence.review,evidence')->name('evidence.review');
+        Route::delete('/evidence/{evidence}', [EvidenceController::class, 'destroy'])->middleware('can:evidence.delete')->name('evidence.destroy');
+
+        Route::get('/reports/{assessment}', [ReportController::class, 'summary'])->name('reports.summary');
+        Route::get('/reports/{assessment}/csv', [ReportController::class, 'csv'])->middleware('can:reports.export')->name('reports.csv');
+    });
 });
 
 Route::get('/up', fn () => response()->json(['status' => 'ok']));

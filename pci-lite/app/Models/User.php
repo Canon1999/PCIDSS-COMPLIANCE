@@ -17,6 +17,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    // Never add role to Fillable: request mass assignment must not elevate access.
+    protected $attributes = ['role' => 'viewer'];
+
     /**
      * Get the attributes that should be cast.
      *

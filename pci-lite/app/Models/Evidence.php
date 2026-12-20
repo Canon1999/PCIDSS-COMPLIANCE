@@ -9,12 +9,12 @@ class Evidence extends Model
 {
     protected $fillable = [
         'assessment_id', 'pci_control_id', 'title', 'file_name',
-        'file_path', 'evidence_type', 'validated',
+        'file_path', 'evidence_type',
     ];
 
     protected function casts(): array
     {
-        return ['validated' => 'boolean'];
+        return ['validated' => 'boolean', 'reviewed_at' => 'datetime'];
     }
 
     public function assessment(): BelongsTo
