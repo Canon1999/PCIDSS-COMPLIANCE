@@ -1,4 +1,4 @@
-name: PCI-Lite authentication, authorization and isolation tests
+name: PCI-Lite security regression tests
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
       - phase1/authentication
       - phase2/role-based-access-control
       - phase3/institution-isolation
+      - phase4/security-audit-logging
 
 permissions:
   contents: read
@@ -67,6 +68,9 @@ jobs:
 
       - name: Run institution isolation tests
         run: php artisan test --filter=InstitutionIsolationTest
+
+      - name: Run security audit logging tests
+        run: php artisan test --filter=SecurityAuditLogTest
 
       - name: Run full Laravel regression suite
         run: php artisan test

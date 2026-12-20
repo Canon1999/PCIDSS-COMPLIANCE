@@ -5,6 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Assessment;
 use App\Models\Evidence;
 use App\Models\PciControl;
+use App\Services\SecurityAuditLog;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -54,7 +58,23 @@ class EvidenceController extends Controller
         ]);
         $evidence->validated = false;
         $evidence->uploaded_by = $request->user()->getKey();
-        $evidence->save();
+        try {
+            DB::transaction(function () use ($evidence, $request, $assessment) {
+                $evidence->save();
+                app(SecurityAuditLog::class)->web($request, 'evidence.store', resourceType: 'evidence',
+                    resourceId: $evidence->id, institutionId: $assessment->institution_id, httpStatus: 302);
+            });
+        } catch (Throwable $exception) {
+            // Database rollback cannot undo filesystem IO.
+            try {
+                if (! Storage::disk('local')->delete($path)) {
+                    Log::error('PCI-Lite orphan evidence cleanup failed.');
+                }
+            } catch (Throwable) {
+                Log::error('PCI-Lite orphan evidence cleanup failed.');
+            }
+            throw $exception;
+        }
 
         return redirect()->route('evidence.index')->with('success', 'Evidence uploaded.');
     }
@@ -77,24 +97,40 @@ class EvidenceController extends Controller
         // against a concurrent review overwriting the first reviewer.
         abort_unless(Storage::disk('local')->exists($evidence->file_path), 404);
         $reviewer = $request->user()->getKey();
-        $updated = Evidence::visibleTo($request->user())->whereKey($evidence->getKey())
-            ->whereNotNull('uploaded_by')
-            ->where('uploaded_by', '!=', $reviewer)
-            ->whereNull('reviewed_at')
-            ->update([
-                'validated' => true,
-                'reviewed_by' => $reviewer,
-                'reviewed_at' => now(),
-            ]);
-        abort_unless($updated === 1, 409, 'Evidence is no longer eligible for review.');
+        DB::transaction(function () use ($request, $evidence, $reviewer) {
+            $updated = Evidence::visibleTo($request->user())->whereKey($evidence->getKey())
+                ->whereNotNull('uploaded_by')
+                ->where('uploaded_by', '!=', $reviewer)
+                ->whereNull('reviewed_at')
+                ->update([
+                    'validated' => true,
+                    'reviewed_by' => $reviewer,
+                    'reviewed_at' => now(),
+                ]);
+            abort_unless($updated === 1, 409, 'Evidence is no longer eligible for review.');
+            app(SecurityAuditLog::class)->web($request, 'evidence.review', resourceType: 'evidence',
+                resourceId: $evidence->id, institutionId: $evidence->assessment->institution_id, httpStatus: 302);
+        });
 
         return redirect()->route('evidence.index')->with('success', 'Evidence marked as reviewed.');
     }
 
-    public function destroy(Evidence $evidence)
+    public function destroy(Request $request, Evidence $evidence)
     {
-        Storage::disk('local')->delete($evidence->file_path);
-        $evidence->delete();
+        $institutionId = $evidence->assessment->institution_id;
+        DB::transaction(function () use ($request, $evidence, $institutionId) {
+            $evidence->delete();
+            app(SecurityAuditLog::class)->web($request, 'evidence.destroy', resourceType: 'evidence',
+                resourceId: $evidence->id, institutionId: $institutionId, httpStatus: 302);
+        });
+        // Delete the file only after the audited database mutation commits.
+        try {
+            if (! Storage::disk('local')->delete($evidence->file_path)) {
+                Log::error('PCI-Lite orphan evidence cleanup failed.');
+            }
+        } catch (Throwable) {
+            Log::error('PCI-Lite orphan evidence cleanup failed.');
+        }
 
         return redirect()->route('evidence.index')->with('success', 'Evidence deleted.');
     }

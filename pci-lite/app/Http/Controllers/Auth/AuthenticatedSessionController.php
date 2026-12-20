@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\SecurityAuditLog;
+use Throwable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,10 +24,38 @@ class AuthenticatedSessionController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $audit = app(SecurityAuditLog::class);
+        try {
+            $response = $this->authenticate($request);
+        } catch (ValidationException $exception) {
+            $audit->web($request, 'auth.login', 'denied', $request->attributes->get('pci_lite_login_reason', 'login_rejected'),
+                httpStatus: $request->expectsJson() ? 422 : 302,
+                accountFingerprint: $audit->accountFingerprint($request->input('email')));
+            $request->attributes->set('pci_lite_auth_audited', true);
+            throw $exception;
+        }
+
+        try {
+            $audit->web($request, 'auth.login', httpStatus: $response->getStatusCode());
+        } catch (Throwable $exception) {
+            // Do not permit a new authenticated session when audit persistence failed.
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            throw $exception;
+        }
+        $request->attributes->set('pci_lite_auth_audited', true);
+
+        return $response;
+    }
+
+    private function authenticate(Request $request): RedirectResponse
+    {
         // Limit all login submissions from a source, even malformed ones.
         $sourceKey = 'pci-lite:login:ip:'.hash('sha256', $request->ip() ?? 'unknown');
 
         if (RateLimiter::tooManyAttempts($sourceKey, 30)) {
+            $request->attributes->set('pci_lite_login_reason', 'rate_limited');
             throw ValidationException::withMessages([
                 'email' => 'Unable to sign in. Try again later.',
             ]);
@@ -55,8 +85,9 @@ class AuthenticatedSessionController extends Controller
 
         // Serialize attempts for one account across workers where the cache supports locks.
         try {
-            Cache::lock($accountKey.':mutex', 15)->block(3, function () use ($accountKey, $lockoutKey, $credentials) {
+            Cache::lock($accountKey.':mutex', 15)->block(3, function () use ($accountKey, $lockoutKey, $credentials, $request) {
                 if (RateLimiter::tooManyAttempts($lockoutKey, 1) || RateLimiter::tooManyAttempts($accountKey, 10)) {
+                    $request->attributes->set('pci_lite_login_reason', 'rate_limited');
                     throw ValidationException::withMessages([
                         'email' => 'Unable to sign in. Try again later.',
                     ]);
@@ -78,6 +109,7 @@ class AuthenticatedSessionController extends Controller
                 RateLimiter::clear($accountKey);
             });
         } catch (LockTimeoutException) {
+            $request->attributes->set('pci_lite_login_reason', 'lock_timeout');
             throw ValidationException::withMessages([
                 'email' => 'Unable to sign in. Try again later.',
             ]);
@@ -90,10 +122,14 @@ class AuthenticatedSessionController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
+        $actor = $request->user();
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        app(SecurityAuditLog::class)->web($request, 'auth.logout', httpStatus: 302, actor: $actor);
+        $request->attributes->set('pci_lite_auth_audited', true);
 
         return redirect()->route('login');
     }

@@ -7,6 +7,7 @@ use App\Models\AssessmentResult;
 use App\Models\Institution;
 use App\Models\PciControl;
 use App\Services\ComplianceScoringService;
+use App\Services\SecurityAuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -40,7 +41,7 @@ class AssessmentController extends Controller
         // The submitted ID is not proof of membership.
         $institution = Institution::visibleTo($request->user())->findOrFail($data['institution_id']);
         $data['institution_id'] = $institution->getKey();
-        $assessment = DB::transaction(function () use ($data) {
+        $assessment = DB::transaction(function () use ($data, $request) {
             $assessment = Assessment::create($data);
             foreach (PciControl::pluck('id') as $controlId) {
                 AssessmentResult::create([
@@ -49,6 +50,9 @@ class AssessmentController extends Controller
                     'status' => 'Not assessed',
                 ]);
             }
+
+            app(SecurityAuditLog::class)->web($request, 'assessments.store', resourceType: 'assessment',
+                resourceId: $assessment->id, institutionId: $assessment->institution_id, httpStatus: 302);
 
             return $assessment;
         });
@@ -87,7 +91,11 @@ class AssessmentController extends Controller
         ]);
         // A record and its evidence must never be transferred between tenants.
         unset($data['institution_id']);
-        $assessment->update($data);
+        DB::transaction(function () use ($data, $request, $assessment) {
+            $assessment->update($data);
+            app(SecurityAuditLog::class)->web($request, 'assessments.update', resourceType: 'assessment',
+                resourceId: $assessment->id, institutionId: $assessment->institution_id, httpStatus: 302);
+        });
 
         return redirect()->route('assessments.show', $assessment)->with('success', 'Assessment updated.');
     }
@@ -100,21 +108,29 @@ class AssessmentController extends Controller
             'notes' => ['array'],
             'notes.*' => ['nullable', 'string', 'max:1000'],
         ]);
-        foreach ($validated['statuses'] as $controlId => $status) {
-            abort_unless(PciControl::whereKey($controlId)->exists(), 422, 'Invalid PCI control.');
-            AssessmentResult::updateOrCreate(
-                ['assessment_id' => $assessment->id, 'pci_control_id' => (int) $controlId],
-                ['status' => $status, 'notes' => $validated['notes'][$controlId] ?? null]
-            );
-        }
-        $assessment->update(['status' => 'In progress']);
+        DB::transaction(function () use ($validated, $request, $assessment) {
+            foreach ($validated['statuses'] as $controlId => $status) {
+                abort_unless(PciControl::whereKey($controlId)->exists(), 422, 'Invalid PCI control.');
+                AssessmentResult::updateOrCreate(
+                    ['assessment_id' => $assessment->id, 'pci_control_id' => (int) $controlId],
+                    ['status' => $status, 'notes' => $validated['notes'][$controlId] ?? null]
+                );
+            }
+            $assessment->update(['status' => 'In progress']);
+            app(SecurityAuditLog::class)->web($request, 'assessments.results', resourceType: 'assessment',
+                resourceId: $assessment->id, institutionId: $assessment->institution_id, httpStatus: 302);
+        });
 
         return redirect()->route('assessments.show', $assessment)->with('success', 'Assessment results saved.');
     }
 
-    public function destroy(Assessment $assessment)
+    public function destroy(Request $request, Assessment $assessment)
     {
-        $assessment->delete();
+        DB::transaction(function () use ($request, $assessment) {
+            $assessment->delete();
+            app(SecurityAuditLog::class)->web($request, 'assessments.destroy', resourceType: 'assessment',
+                resourceId: $assessment->id, institutionId: $assessment->institution_id, httpStatus: 302);
+        });
 
         return redirect()->route('assessments.index')->with('success', 'Assessment deleted.');
     }

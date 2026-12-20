@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Institution;
+use App\Services\SecurityAuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -30,6 +31,8 @@ class InstitutionController extends Controller
             $institution = Institution::create($data);
             // Only the creating administrator becomes a member automatically.
             $institution->members()->attach($request->user()->getKey());
+            app(SecurityAuditLog::class)->web($request, 'institutions.store', resourceType: 'institution',
+                resourceId: $institution->id, institutionId: $institution->id, httpStatus: 302);
         });
 
         return redirect()->route('institutions.index')->with('success', 'Institution created.');
@@ -48,14 +51,22 @@ class InstitutionController extends Controller
             'status' => ['required', 'in:Active,Inactive'],
             'notes' => ['nullable', 'string'],
         ]);
-        $institution->update($data);
+        DB::transaction(function () use ($data, $request, $institution) {
+            $institution->update($data);
+            app(SecurityAuditLog::class)->web($request, 'institutions.update', resourceType: 'institution',
+                resourceId: $institution->id, institutionId: $institution->id, httpStatus: 302);
+        });
 
         return redirect()->route('institutions.index')->with('success', 'Institution updated.');
     }
 
-    public function destroy(Institution $institution)
+    public function destroy(Request $request, Institution $institution)
     {
-        $institution->delete();
+        DB::transaction(function () use ($request, $institution) {
+            $institution->delete();
+            app(SecurityAuditLog::class)->web($request, 'institutions.destroy', resourceType: 'institution',
+                resourceId: $institution->id, institutionId: $institution->id, httpStatus: 302);
+        });
 
         return redirect()->route('institutions.index')->with('success', 'Institution deleted.');
     }

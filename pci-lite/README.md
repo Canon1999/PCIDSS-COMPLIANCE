@@ -48,7 +48,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for architecture decisions, s
 
 ## Security and scope
 
-This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session authentication and Phase 2 adds global role-based authorization. Phase 3 introduces explicit institution membership for institution-owned records, including reports and evidence. MFA, recovery, account disablement, audit logging, retention controls, malware scanning, and production file delivery remain unimplemented. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
+This is an early MVP, not suitable for production use with sensitive cardholder data. Phase 1 adds session authentication and Phase 2 adds global role-based authorization. Phase 3 introduces explicit institution membership for institution-owned records, including reports and evidence. Phase 4 introduces structured application audit events and append-only database triggers. MFA, recovery, account disablement, centralized log retention/review, malware scanning, and production file delivery remain unimplemented. Keep the app private, use synthetic evidence only, and do not deploy beyond a trusted demo until the remaining controls are implemented and tested.
 
 ### Authentication configuration
 
@@ -88,3 +88,23 @@ Replace the email and ID with the intended user and institution. The membership 
 Lists, dashboard counts and scores, submitted parent IDs, direct links, downloads and exports are checked against membership. Foreign and missing route records return 404 for authenticated users; insufficient role permission on an assigned record returns 403. An assessment's institution cannot be changed after creation. Generic private-disk file serving is disabled; evidence is downloaded only through its authorized record route.
 
 Run `php artisan test --filter=InstitutionIsolationTest` and the full test suite before using the feature. This is application-layer isolation, not database row-level security. Never use real cardholder data. Already downloaded files or an in-flight request cannot be recalled by a membership change; concurrent revocation and production infrastructure require additional validation.
+
+### Phase 4: security audit logging
+
+Run the new migration before starting the app. SQLite and MySQL/MariaDB are supported by the audit migration; other drivers deliberately fail. The app records security events to `security_audit_logs`, separate from Laravel's diagnostic logs. Successful database mutations and their audit rows commit together. Reads prepare an audit row before data is sent; a successful download event indicates authorization/response preparation, not that every byte arrived.
+
+To read recent logs, use a trusted server account (no public or administrator web endpoint):
+
+```bash
+php artisan pci-lite:audit --limit=100
+php artisan test --filter=SecurityAuditLogTest
+php artisan test
+```
+
+Log access is logged; limit is 1–1000. Audit rows have no cascading foreign keys, and triggers reject updates and deletes (and SQLite replacement of existing IDs). Never use `migrate:rollback`, `migrate:fresh` or direct schema changes on a live audit store. The database owner can still bypass application protections. The runtime database principal should not have DDL, truncate, or audit UPDATE/DELETE privileges; deploy migrations with a separate privileged account. SQLite cannot enforce equivalent principal separation.
+
+Audit records contain UTC time, event/outcome, actor/role or CLI effective UID where available, origin, validated IP for web requests, server-generated request ID, authorized resource/institution ID or attempted numeric route ID on denial, and relevant role/membership change IDs. Failed login attempts use a keyed account fingerprint rather than raw email; key rotation changes fingerprints. Logs contain personal data and must be access-restricted. Passwords, session IDs, cookies, CSRF tokens, raw request data, notes, uploaded file contents and filenames are not recorded by the audit service.
+
+If audit insertion fails, the app logs a generic critical diagnostic, refuses new logins and protected successful reads, rolls back audited database mutations, and still invalidates logout sessions. File cleanup after failed uploads or database deletion is best-effort; orphaned private files require a separate operational process.
+
+This is a security-focused MVP, not a tamper-proof audit service. Deploy centralized off-host append-only logging and alerting, automatic review and approved retention/archival, clock synchronization, disk-capacity monitoring and per-person operator accounts before relying on real audit material. Configure trusted proxies and database UTC time appropriately. The current automated workflow uses SQLite; exercise triggers and failure modes against your production database too.
