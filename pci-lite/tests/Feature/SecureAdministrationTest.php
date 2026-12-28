@@ -48,10 +48,17 @@ class SecureAdministrationTest extends TestCase
         [$bank, $foreign, $admin, $member, $outsider] = $this->fixture();
         $this->actingAsVerified($admin)->get(route('admin.access.index'))->assertOk()->assertSee('Synthetic Bank A')->assertDontSee('Foreign Bank B');
         $response = $this->get(route('admin.access.index', [$bank, 'q' => 'Local Assessor', 'role' => 'assessor']))
-            ->assertOk()->assertSee('Local Assessor')->assertDontSee('Foreign Reviewer')
-            ->assertViewHas('members', fn ($page) => $page->total() === 1 && $page->items()[0]->id === $member->id
-                && !array_key_exists('mfa_secret', $page->items()[0]->getAttributes())
-                && !array_key_exists('password', $page->items()[0]->getAttributes()));
+            ->assertOk()->assertSee('Local Assessor')->assertDontSee('Foreign Reviewer')->assertViewHas('members');
+        $page = $response->viewData('members');
+        $this->assertSame(1, $page->total(), 'Roster search and role filters must return exactly one scoped member.');
+        $this->assertSame($member->id, (int) $page->items()[0]->id);
+        // Assert keys only, never emit credential values in a failing test.
+        $keys = array_keys((array) $page->items()[0]);
+        sort($keys);
+        $this->assertSame(['email', 'enrolled', 'id', 'name', 'role', 'suspended_at'], $keys,
+            'Roster projection must contain only the explicitly permitted metadata.');
+        $this->assertNotContains('mfa_secret', $keys);
+        $this->assertNotContains('password', $keys);
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->get(route('admin.access.index', $foreign))->assertNotFound();
         $this->requestChange($foreign, ['action' => 'grant', 'email' => $member->email])->assertNotFound();

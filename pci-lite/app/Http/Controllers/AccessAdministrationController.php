@@ -18,13 +18,16 @@ class AccessAdministrationController extends Controller
         $members = $requests = null;
         if ($institution) {
             $institution = Institution::visibleTo($request->user())->whereKey($institution->id)->firstOrFail();
-            $members = $institution->members()->select(['users.id', 'users.name', 'users.email', 'users.role', 'users.suspended_at'])
+            // A read-only projection avoids relationship pagination expanding users.*.
+            $members = DB::table('users')->join('institution_user', 'institution_user.user_id', '=', 'users.id')
+                ->where('institution_user.institution_id', $institution->id)
+                ->select(['users.id', 'users.name', 'users.email', 'users.role', 'users.suspended_at'])
                 ->selectRaw('CASE WHEN users.mfa_secret IS NULL THEN 0 ELSE 1 END AS enrolled')
                 ->when(!empty($filters['q']), function ($query) use ($filters) {
                     $term = '%'.$filters['q'].'%';
                     $query->where(fn ($q) => $q->where('users.name', 'like', $term)->orWhere('users.email', 'like', $term));
                 })->when(!empty($filters['role']), fn ($q) => $q->where('users.role', $filters['role']))
-                ->orderBy('users.name')->orderBy('users.id')->paginate(15, ['*'], 'members_page')->withQueryString();
+                ->orderBy('users.name')->orderBy('users.id')->paginate(15, ['users.id', 'users.name', 'users.email', 'users.role', 'users.suspended_at'], 'members_page')->withQueryString();
             $requests = DB::table('access_change_requests')->where('institution_id', $institution->id)
                 ->when(!empty($filters['status']), fn ($q) => $q->where('status', $filters['status']))
                 ->select(['id', 'target_email', 'action', 'requested_role', 'status', 'created_at', 'decided_at'])
