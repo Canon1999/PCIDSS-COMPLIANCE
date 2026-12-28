@@ -15,6 +15,7 @@ on:
       - phase10/compliance-automation
       - phase11/secure-administration
       - phase12/system-testing-validation
+      - phase13/deployment-production-readiness
 
 permissions:
   contents: read
@@ -109,6 +110,9 @@ jobs:
 
       - name: Run system validation journey and route security contract
         run: php artisan test --filter=SystemValidationTest
+
+      - name: Deployment configuration rejection test
+        run: php artisan test --filter=DeploymentReadinessTest
 
       - name: Run full Laravel regression suite
         run: php artisan test

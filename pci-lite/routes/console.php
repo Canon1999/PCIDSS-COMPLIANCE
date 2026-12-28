@@ -310,3 +310,54 @@ Artisan::command('pci-lite:access-request {id} {decision}', function () {
     $this->info('Access request decision recorded.');
     return 0;
 })->purpose('Approve or reject one access request (trusted operator only)');
+
+// Compose readiness probe: fixed messages only; never dump config, exceptions or secrets.
+// Malware signatures, backup restore, TLS and the scheduler are separate release gates.
+Artisan::command('pci-lite:deployment-check', function () {
+    $key = config('app.key');
+    $validKey = is_string($key) && str_starts_with($key, 'base64:')
+        && strlen(base64_decode(substr($key, 7), true) ?: '') === 32;
+    $url = parse_url((string) config('app.url'));
+    $proxy = config('deployment.trusted_proxy');
+    if (! app()->environment('production') || config('app.debug')
+        || ! $validKey || ($url['scheme'] ?? '') !== 'https'
+        || ! is_string($proxy) || ! filter_var($proxy, FILTER_VALIDATE_IP)
+        || config('session.driver') !== 'database' || ! config('session.secure')
+        || ! config('session.http_only') || ! config('session.encrypt')
+        || ! in_array(config('session.same_site'), ['lax', 'strict'], true)
+        || config('cache.default') !== 'database' || config('database.default') !== 'mysql'
+        || config('database.connections.mysql.username') !== 'pci_app'
+        || config('filesystems.disks.local.serve') !== false) {
+        $this->error('Deployment configuration rejected.');
+        return 1;
+    }
+    try {
+        \Illuminate\Support\Facades\DB::select('SELECT 1');
+        foreach (['users', 'sessions', 'cache', 'cache_locks', 'security_audit_logs', 'monitoring_status', 'access_change_requests'] as $table) {
+            if (! \Illuminate\Support\Facades\Schema::hasTable($table)) {
+                throw new RuntimeException('Schema incomplete.');
+            }
+        }
+        $lock = \Illuminate\Support\Facades\Cache::lock('pci-lite:readiness:'.bin2hex(random_bytes(8)), 10);
+        if (! $lock->get()) {
+            throw new RuntimeException('Cache lock unavailable.');
+        }
+        $lock->release();
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $probe = '.readiness-'.bin2hex(random_bytes(16));
+        try {
+            if (! $disk->put($probe, 'ok') || $disk->get($probe) !== 'ok') {
+                throw new RuntimeException('Storage unavailable.');
+            }
+        } finally {
+            if (! $disk->delete($probe)) {
+                throw new RuntimeException('Storage cleanup failed.');
+            }
+        }
+    } catch (Throwable $e) {
+        $this->error('Deployment dependencies unavailable.');
+        return 1;
+    }
+    $this->info('Deployment configuration and dependencies ready.');
+    return 0;
+})->purpose('Check production configuration, database, shared cache and private storage');

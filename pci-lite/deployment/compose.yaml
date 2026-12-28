@@ -1,0 +1,128 @@
+x-app-env: &app-env
+  APP_NAME: PCI-Lite
+  APP_ENV: production
+  APP_DEBUG: 'false'
+  APP_URL: https://${DEPLOY_HOST:?run init-secrets.py}
+  APP_KEY: ${APP_KEY:?missing key}
+  PCI_LITE_TRUSTED_PROXY: 172.29.17.2
+  DB_CONNECTION: mysql
+  DB_HOST: db
+  DB_PORT: '3306'
+  DB_DATABASE: pci_lite
+  DB_USERNAME: pci_app
+  DB_PASSWORD: ${MYSQL_RUNTIME_PASSWORD:?missing runtime password}
+  CACHE_STORE: database
+  SESSION_DRIVER: database
+  SESSION_ENCRYPT: 'true'
+  SESSION_SECURE_COOKIE: 'true'
+  SESSION_HTTP_ONLY: 'true'
+  SESSION_SAME_SITE: lax
+  SESSION_LIFETIME: '15'
+  SESSION_DOMAIN: 'null'
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: warning
+  FILESYSTEM_DISK: local
+  QUEUE_CONNECTION: sync
+  MAIL_MAILER: array
+  EVIDENCE_CLAMAV_BINARY: /usr/bin/clamscan
+
+x-app: &app
+  image: pci-lite:local
+  build:
+    context: ..
+    dockerfile: Dockerfile.production
+  user: www-data
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  environment: *app-env
+  volumes:
+    - app-storage:/var/www/html/storage
+    - clam-signatures:/var/lib/clamav
+  networks: [backend]
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: mysql:8.4
+    command: ["--log-bin-trust-function-creators=1"]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: pci_lite
+      MYSQL_USER: pci_migrator
+      MYSQL_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?missing migration password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?missing root password}
+      MYSQL_RUNTIME_PASSWORD: ${MYSQL_RUNTIME_PASSWORD:?missing runtime password}
+    volumes:
+      - database:/var/lib/mysql
+      - ./mysql/10-runtime-user.sh:/docker-entrypoint-initdb.d/10-runtime-user.sh:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql --protocol=TCP -h 127.0.0.1 -u pci_migrator pci_lite -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  migrate:
+    <<: *app
+    profiles: [operator]
+    environment:
+      <<: *app-env
+      DB_USERNAME: pci_migrator
+      DB_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?missing migration password}
+    command: ["php", "artisan", "migrate", "--force", "--no-interaction"]
+  app:
+    <<: *app
+    restart: unless-stopped
+    networks: [backend, edge]
+    healthcheck:
+      test: ["CMD", "php", "artisan", "pci-lite:deployment-check"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 20s
+  scheduler:
+    <<: *app
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+  scanner-update:
+    <<: *app
+    profiles: [operator]
+    networks: [edge]
+    depends_on: {}
+    environment: {}
+    volumes:
+      - clam-signatures:/var/lib/clamav
+    command: ["freshclam", "--stdout"]
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DEPLOY_HOST: ${DEPLOY_HOST:?run init-secrets.py}
+    ports:
+      - "${DEPLOY_BIND:-127.0.0.1}:80:80"
+      - "${DEPLOY_BIND:-127.0.0.1}:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge:
+        ipv4_address: 172.29.17.2
+    depends_on:
+      app:
+        condition: service_healthy
+networks:
+  backend:
+    internal: true
+  edge:
+    ipam:
+      config:
+        - subnet: 172.29.17.0/24
+volumes:
+  database:
+  app-storage:
+  clam-signatures:
+  caddy-data:
+  caddy-config:

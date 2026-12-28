@@ -1,0 +1,28 @@
+# Version families intentionally track upstream patches; record tested digests before release.
+FROM php:8.4-apache-bookworm
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+ENV COMPOSER_ALLOW_SUPERUSER=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libzip-dev unzip curl clamav clamav-freshclam \
+    && docker-php-ext-install pdo_mysql zip opcache \
+    && a2enmod rewrite headers \
+    && sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
+    && mkdir -p /var/run/apache2 /var/lock/apache2 /var/lib/clamav \
+    && chown -R www-data:www-data /var/run/apache2 /var/lock/apache2 /var/lib/clamav \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /var/www/html
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts --no-autoloader
+COPY . .
+COPY deployment/apache/site.conf /etc/apache2/sites-available/000-default.conf
+COPY deployment/apache/production.ini /usr/local/etc/php/conf.d/zz-pci-lite.ini
+COPY deployment/freshclam.conf /etc/clamav/freshclam.conf
+RUN mkdir -p storage/app/private storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+    && composer dump-autoload --no-dev --optimize --no-scripts \
+    && composer check-platform-reqs --no-dev \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod 0700 storage/app/private \
+    && rm -f /usr/local/bin/composer
+USER www-data
+EXPOSE 8080
+CMD ["apache2-foreground"]

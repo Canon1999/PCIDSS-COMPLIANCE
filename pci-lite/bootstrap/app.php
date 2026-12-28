@@ -12,6 +12,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Trust the one deployment proxy only; do not trust arbitrary client forwarding headers.
+        $proxy = getenv('PCI_LITE_TRUSTED_PROXY');
+        if (is_string($proxy) && filter_var($proxy, FILTER_VALIDATE_IP)) {
+            $middleware->trustProxies(at: [$proxy], headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
+        }
         // Global wrapper captures denials before tenant binding and role gates.
         $middleware->append(\App\Http\Middleware\AuditWorkspaceAccess::class);
         $middleware->prependToPriorityList(\Illuminate\Routing\Middleware\SubstituteBindings::class, \App\Http\Middleware\EnsureVerifiedSession::class);

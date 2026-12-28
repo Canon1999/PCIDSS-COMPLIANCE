@@ -4,6 +4,13 @@ PCI-Lite is a Laravel web application MVP for organising PCI DSS readiness work.
 
 > PCI-Lite is an assessment management aid. It does not certify PCI DSS compliance or replace an applicable validation programme or an authorised assessor.
 
+## Deployment (Phase 13)
+
+For the separate proposed single-host TLS/MySQL container profile, see
+[deployment and operational readiness](docs/DEPLOYMENT.md). The production
+Dockerfile is `Dockerfile.production`; the legacy Render demo remains
+unchanged. Complete all release gates before public or institutional use.
+
 ## Run locally
 
 Requires PHP 8.4.1+ for the current lockfile and Composer (the Symfony dependencies require PHP 8.4.1 or later).
