@@ -19,10 +19,14 @@ class AuditWorkspaceAccess
         $response = $next($request);
         $name = $request->route()?->getName();
 
-        if (! is_string($name) || ! preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|remediation\.|reports\.|login\.store$|logout$|mfa\.)/', $name)) {
+        if (! is_string($name) || ! preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|remediation\.|reports\.|admin\.|account\.|login\.store$|logout$|mfa\.)/', $name)) {
             return $response;
         }
 
+        // A successful password change signs out intentionally; it is already audited in its transaction.
+        if ($name === 'account.password' && $request->attributes->get('pci_lite_password_change_audited')) {
+            return $response;
+        }
         $status = $response->getStatusCode();
         $authRoute = in_array($name, ['login.store', 'logout'], true) || str_starts_with($name, 'mfa.');
         if ($authRoute && $request->attributes->get('pci_lite_auth_audited')) {

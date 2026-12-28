@@ -13,6 +13,7 @@ on:
       - phase8/remediation-risk-tracking
       - phase9/reporting-analytics
       - phase10/compliance-automation
+      - phase11/secure-administration
 
 permissions:
   contents: read
@@ -101,6 +102,9 @@ jobs:
 
       - name: Run compliance monitoring tests
         run: php artisan test --filter=ComplianceMonitoringTest
+
+      - name: Run secure administration and account tests
+        run: php artisan test --filter=SecureAdministrationTest
 
       - name: Run full Laravel regression suite
         run: php artisan test

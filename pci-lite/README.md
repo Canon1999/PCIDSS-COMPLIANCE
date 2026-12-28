@@ -305,3 +305,34 @@ The schedule is daily at 01:00 UTC (03:00 Zimbabwe time); deployment must actual
 configure the host scheduler. In-app alerts are the only notification channel
 in this MVP; no email or SMS is sent. See architecture documentation for default
 intervals, failure handling and production requirements.
+
+### Phase 11 access administration and My account
+
+Administrators can select an assigned institution in **Access administration**,
+search/filter its roster, and submit grant/revoke/role-change requests after
+recent security verification. The request does not modify access until an
+authorized server operator independently verifies and approves it. Global
+administrator roles and multi-institution role changes are not delegated to
+tenant admins.
+
+Run the migration and review pending access requests as a trusted operator:
+
+```sh
+php artisan migrate
+php artisan pci-lite:access-requests
+php artisan pci-lite:access-request 1 approve
+# Or: php artisan pci-lite:access-request 1 reject
+php artisan test --filter=SecureAdministrationTest
+php artisan test
+```
+
+Replace 1 with the reviewed request ID. Approval is interactive and requires
+verification of the requester/target and organizational authorization. A grant
+to an unprovisioned account stays pending; use the existing create-user and
+MFA enrollment operator procedures before approval. Apply only the approved
+role/membership changes. No public registration or new web MFA-reset endpoint.
+
+All verified users can open **My account** to change their display name and
+password (current password and recent MFA required). Password changes sign out
+existing sessions and require fresh login. Browser accessibility and production
+concurrency testing remain deployment work.

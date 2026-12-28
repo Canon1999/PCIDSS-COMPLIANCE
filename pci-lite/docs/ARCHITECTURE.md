@@ -422,3 +422,85 @@ consistent as source workflows may run concurrently. No email/SMS, jobs that
 touch evidence bytes, browser notification permissions or external providers are
 introduced. Production scheduling, database concurrency/load and recovery need
 deployment validation.
+
+## Phase 11 — Secure administration and user experience
+
+### Authority boundaries
+
+The app's roles remain global and memberships institution-specific. The new
+`access.request` permission is granted exclusively to administrators. It permits
+reading member metadata and submitting a request, not changing access. Existing
+institution creation still attaches only its creating administrator.
+
+- `GET /administration/access/{institution?}` lists the actor's own institutions,
+  and the selected institution's members and request history. Member and request
+  lists are paginated separately; member search/role and request-status filters
+  remain within the tenant scope. The query selects name, email, role,
+  suspension status and a computed enrollment boolean, never credential hashes,
+  MFA secrets, recovery codes, or activation tokens.
+- `POST /administration/access/{institution}` requires verified MFA session,
+  access.request, recent TOTP, CSRF and request throttling. The service rechecks
+  membership, administrator role, suspension, and authentication version in
+  its transaction. Grant requests record a normalized email without looking up
+  whether a global account exists. Revoke and role_change requests resolve the
+  target only through the selected institution's members. Self-management,
+  targeting another administrator and requesting administrator role are denied.
+  Unique pending keys deduplicate the same action/target/institution.
+- The trusted operating-system operator explicitly reviews and approves/rejects
+  pending requests. No web approval route exists. Approval rechecks requester
+  identity, recent security-version changes, current role and membership; the
+  target ID and current role must match the operator preview. A grant needs an
+  existing, non-suspended, non-administrator account. Revoke affects only that
+  institution. Global role changes are allowed through this request workflow
+  only for non-admin members belonging exclusively to the requesting institution.
+  Multi-institution role changes and administrator management remain separate
+  global operations using existing trusted CLI controls. Operator must verify
+  organizational authorization and identity outside the app before confirmation.
+- All approved changes bump the target's auth_version and therefore revoke
+  existing authenticated sessions and pending MFA sessions. Audit event, access
+  update and request state commit atomically. No plaintext credentials are stored
+  in the request or audit log. Submitted email is PII within the protected tenant
+  request record; retention must follow approved organizational policy.
+  Pending requests cease to be eligible after requester's auth_version changes.
+- `pci-lite:access-requests` lists a bounded pending queue to trusted operators.
+  `pci-lite:access-request ID approve|reject` displays the request and current
+  role, then requires interactive confirmation. Existing create-user/account
+  commands remain responsible for secure provisioning and one-time MFA setup;
+  no activation token or password is displayed in this web UI.
+
+```mermaid
+flowchart TD
+    A[Institution administrator] --> B[Scoped roster + recent MFA]
+    B --> C[Submit access request]
+    C --> D[Pending request and audit record]
+    D --> E[Trusted operator verifies authority and identity]
+    E --> F{Approve?}
+    F -->|No| G[Reject and audit]
+    F -->|Yes| H[Recheck requester and target]
+    H --> I[Apply membership or restricted role update]
+    I --> J[Increment authentication version]
+    J --> K[Commit request and audit together]
+```
+
+### Self-service account
+
+All verified workspace users can open /account, view their own profile and
+memberships and edit display name only. Password changes require recent TOTP,
+current password verification, the existing 12-character letters-and-numbers
+policy and 72-byte maximum, and a rate limit. Passwords use the existing hashed
+cast, are never reflected or flashed; the transaction increments auth_version,
+clears the remember token and audits the change. The current session is then
+invalidated and the user signs in again with MFA. Other users' passwords,
+email, roles, MFA factors and suspension state cannot be edited here.
+
+### Interface and operational limitations
+
+The navigation is grouped by workspace/account, includes role-aware admin
+actions, and features quick links, keyboard focus, skip link, labeled controls,
+responsive forms and scrollable new tables. Formal accessibility and browser
+testing remain pending. No external email delivery or password reset/MFA
+administration from the web is introduced. The service uses row locks and
+transactional audit on approval; production concurrency, email identity proof,
+operator separation of duties, protected audit retention and shared rate-limit
+cache still require deployment validation. The old CLI membership command also
+locks the target user row to coordinate with global-role approval.

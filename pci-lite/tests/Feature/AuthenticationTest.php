@@ -25,10 +25,10 @@ class AuthenticationTest extends TestCase
     public function test_all_business_routes_are_protected_by_auth_middleware(): void
     {
         $businessRoutes = array_filter(Route::getRoutes()->getRoutes(), function ($route) {
-            return preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|remediation\.|reports\.)/', $route->getName() ?? '');
+            return preg_match('/^(dashboard$|institutions\.|assessments\.|evidence\.|remediation\.|reports\.|admin\.|account\.)/', $route->getName() ?? '');
         });
 
-        $this->assertCount(34, $businessRoutes);
+        $this->assertCount(39, $businessRoutes);
 
         foreach ($businessRoutes as $route) {
             $this->assertContains('auth', $route->gatherMiddleware(), $route->getName());
@@ -50,7 +50,7 @@ class AuthenticationTest extends TestCase
             ['/institutions/1/edit'], ['/assessments'], ['/assessments/create'],
             ['/assessments/1'], ['/assessments/1/edit'], ['/evidence'],
             ['/remediation'], ['/remediation/1'], ['/evidence/create'], ['/evidence/1/download'], ['/reports/1'], ['/reports/1/csv'], ['/reports/analytics'], ['/reports/analytics/1'],
-            ['/reports/analytics/1/print'], ['/reports/analytics/1/csv'], ['/reports/monitoring'], ['/reports/monitoring/1'],
+            ['/reports/analytics/1/print'], ['/reports/analytics/1/csv'], ['/reports/monitoring'], ['/reports/monitoring/1'], ['/account'], ['/administration/access'], ['/administration/access/1'],
         ];
     }
 

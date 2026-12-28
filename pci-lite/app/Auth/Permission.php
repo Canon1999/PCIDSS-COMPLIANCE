@@ -6,6 +6,7 @@ enum Permission: string
 {
     case ViewWorkspace = 'workspace.view';
     case ManageInstitutions = 'institutions.manage';
+    case RequestAccessChanges = 'access.request';
     case WriteAssessments = 'assessments.write';
     case DeleteAssessments = 'assessments.delete';
     case UploadEvidence = 'evidence.upload';

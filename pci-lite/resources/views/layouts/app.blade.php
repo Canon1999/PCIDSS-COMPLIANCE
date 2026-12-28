@@ -26,13 +26,24 @@
         .muted{color:#718078}.score{font-size:32px;font-weight:750;letter-spacing:-1px}.score-layout{display:flex;align-items:center;gap:14px}
         @media(max-width:900px){.shell{grid-template-columns:1fr}.sidebar{padding:15px 20px}.nav{display:flex;flex-wrap:wrap;margin-top:18px}.nav-label{display:none}.brand{padding:0}.stats{grid-template-columns:repeat(2,1fr)}main{padding:25px 20px}}
         @media(max-width:600px){.stats{grid-template-columns:1fr 1fr}.form-grid{grid-template-columns:1fr}.control-row{grid-template-columns:1fr}.topbar{align-items:flex-start;gap:15px}.topbar .button{white-space:nowrap}main{padding:22px 14px}.card{padding:15px;overflow:auto}}
+        :focus-visible{outline:3px solid #a66b10;outline-offset:3px}.sidebar :focus-visible{outline-color:#69edb9}
+        .skip-link{position:absolute;top:8px;left:8px;transform:translateY(-150%);background:white;padding:12px;z-index:5}.skip-link:focus{transform:none}
+        .nav a{min-height:44px;display:flex;align-items:center}.nav-label{color:#a3bcb1}
+        .subtle,.stat-label,.stat-note,.muted{color:#50675b}th{color:#52675c}
+        .flow-card{margin-bottom:18px}.card h2{font-size:17px;margin:0 0 12px}.admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+        .toolbar,.filter-form,.inline-form{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.filter-form{align-items:flex-end;margin:12px 0}.filter-form .field{margin:0;min-width:150px}
+        .inline-form{margin:4px 0}.inline-form select{font:inherit;border:1px solid #cbd9d0;border-radius:6px;padding:8px;background:white}
+        .button{min-height:40px}.table-scroll{overflow-x:auto}.table-scroll table{min-width:580px}.account-details{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;font-size:13px}.account-details dt{font-weight:650}.account-details dd{margin:0;overflow-wrap:anywhere}
+        .membership-list{padding-left:20px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+        @media(max-width:750px){.admin-grid{grid-template-columns:1fr}.topbar{flex-wrap:wrap}.nav{gap:3px}.nav a{padding:9px}.card{overflow-wrap:anywhere}.filter-form .field{width:100%}}
     </style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 <div class="shell">
     <aside class="sidebar">
         <a class="brand" href="{{ route('dashboard') }}">PCI<span>·</span>Lite</a>
-        <nav class="nav">
+        <nav class="nav" aria-label="Workspace navigation">
             <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">Overview</a>
             <div class="nav-label">Manage</div>
             <a href="{{ route('institutions.index') }}" class="{{ request()->routeIs('institutions.*') ? 'active' : '' }}">Institutions</a>
@@ -41,6 +52,11 @@
             <a href="{{ route('reports.analytics') }}" class="{{ request()->routeIs('reports.analytics*') ? 'active' : '' }}">Reporting & analytics</a>
             <a href="{{ route('reports.monitoring') }}" class="{{ request()->routeIs('reports.monitoring') ? 'active' : '' }}">Compliance monitoring</a>
             <a href="{{ route('evidence.index') }}" class="{{ request()->routeIs('evidence.*') ? 'active' : '' }}">Evidence library</a>
+            <div class="nav-label">Account</div>
+            @can('access.request')
+            <a href="{{ route('admin.access.index') }}" class="{{ request()->routeIs('admin.access.*') ? 'active' : '' }}">Access administration</a>
+            @endcan
+            <a href="{{ route('account.show') }}" class="{{ request()->routeIs('account.*') ? 'active' : '' }}">My account</a>
             <a href="{{ route('mfa.stepup') }}">Security verification</a>
         </nav>
         @auth
@@ -54,9 +70,9 @@
         @endauth
         <div style="margin:45px 12px 0;color:#789188;font-size:11px;line-height:1.6">Assessment support only.<br>Not a PCI DSS certification.</div>
     </aside>
-    <main>
-        @if(session('success'))<div class="alert">{{ session('success') }}</div>@endif
-        @if($errors->any())<div class="errors">{{ $errors->first() }}</div>@endif
+    <main id="main-content" tabindex="-1">
+        @if(session('success'))<div class="alert" role="status">{{ session('success') }}</div>@endif
+        @if($errors->any())<div class="errors" role="alert">{{ $errors->first() }}</div>@endif
         @yield('content')
     </main>
 </div>

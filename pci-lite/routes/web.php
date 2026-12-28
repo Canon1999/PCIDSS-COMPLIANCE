@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\AccessAdministrationController;
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
@@ -36,6 +38,17 @@ Route::middleware('auth')->group(function () {
     });
     Route::middleware([EnsureVerifiedSession::class, 'can:workspace.view', PrivateWorkspaceResponse::class])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('/account', [AccountController::class, 'show'])->name('account.show');
+        Route::post('/account/profile', [AccountController::class, 'update'])->name('account.update');
+        Route::post('/account/password', [AccountController::class, 'password'])
+            ->middleware([RequireRecentFactor::class, 'throttle:5,1,password-change'])->name('account.password');
+
+        Route::middleware('can:access.request')->group(function () {
+            Route::get('/administration/access/{institution?}', [AccessAdministrationController::class, 'index'])->name('admin.access.index');
+            Route::post('/administration/access/{institution}', [AccessAdministrationController::class, 'store'])
+                ->middleware([RequireRecentFactor::class, 'throttle:10,1,access-request'])->name('admin.access.store');
+        });
 
         Route::get('/institutions', [InstitutionController::class, 'index'])->name('institutions.index');
         Route::middleware('can:institutions.manage')->group(function () {

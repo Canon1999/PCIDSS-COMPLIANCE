@@ -14,7 +14,7 @@ enum Role: string
         return match ($this) {
             // Explicit grants: adding a new permission does not automatically grant it.
             self::Administrator => [
-                Permission::ViewWorkspace, Permission::ManageInstitutions,
+                Permission::ViewWorkspace, Permission::ManageInstitutions, Permission::RequestAccessChanges,
                 Permission::WriteAssessments, Permission::DeleteAssessments,
                 Permission::UploadEvidence, Permission::DownloadEvidence,
                 Permission::ReviewEvidence, Permission::DeleteEvidence,

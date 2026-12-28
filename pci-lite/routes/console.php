@@ -143,6 +143,8 @@ Artisan::command('pci-lite:membership {email} {institution} {action}', function 
     }
 
     DB::transaction(function () use ($action, $user, $institution) {
+        // Coordinate with Phase 11 approval's global-role membership count.
+        $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
         if ($action === 'grant') {
             $user->institutions()->syncWithoutDetaching([$institution->id]);
         } else {
@@ -265,3 +267,46 @@ Artisan::command('pci-lite:monitor', function () {
 })->purpose('Reconcile compliance monitoring alerts (trusted server operator or scheduler)');
 
 \Illuminate\Support\Facades\Schedule::command('pci-lite:monitor')->dailyAt('01:00')->timezone('UTC')->withoutOverlapping(60);
+
+// Administrative requests are not approvals. Verify identities/authorization
+// out of band, including new users, before applying an access change.
+Artisan::command('pci-lite:access-requests {--limit=100}', function () {
+    $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 500]]);
+    if ($limit === false) {
+        $this->error('Limit must be between 1 and 500.');
+        return 1;
+    }
+    app(SecurityAuditLog::class)->console('access_request.operator_list');
+    $rows = DB::table('access_change_requests')->where('status', 'pending')->orderBy('id')->limit($limit)
+        ->get(['id', 'institution_id', 'requested_by', 'action', 'target_email', 'requested_role']);
+    $this->table(['ID', 'Institution ID', 'Requested by', 'Action', 'Target email', 'Requested role'], $rows->map(fn ($row) => (array) $row)->all());
+    return 0;
+})->purpose('List pending access changes (trusted operator only)');
+
+Artisan::command('pci-lite:access-request {id} {decision}', function () {
+    $id = filter_var($this->argument('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $decision = (string) $this->argument('decision');
+    $entry = $id === false ? null : DB::table('access_change_requests')->where('id', $id)->where('status', 'pending')->first();
+    if (!$entry || !in_array($decision, ['approve', 'reject'], true)) {
+        app(SecurityAuditLog::class)->console('access_request.operator_rejected', outcome: 'denied', reason: 'invalid_input');
+        $this->error('Pending request or decision not found.');
+        return 1;
+    }
+    $target = $decision === 'approve' ? User::where('email', $entry->target_email)->first() : null;
+    $this->table(['Institution ID', 'Requested by', 'Action', 'Target email', 'Current role', 'Requested role'], [
+        [$entry->institution_id, $entry->requested_by, $entry->action, $entry->target_email, $target?->role ?? '—', $entry->requested_role ?? '—'],
+    ]);
+    $this->warn('Verify requester and target identity, current membership, least privilege, and approval outside the app. User roles are global.');
+    if (!$this->confirm(ucfirst($decision)." access request #{$id}?")) {
+        app(SecurityAuditLog::class)->console('operator.cancelled', outcome: 'denied', reason: 'cancelled',
+            resourceType: 'access_request', resourceId: $id);
+        $this->info('No change made.');
+        return 1;
+    }
+    if (!app(\App\Services\AccessAdministration::class)->decide($id, $decision, $target?->id, $target?->role)) {
+        $this->error('Request blocked or stale. Review membership and account state or reject the request. New users must be provisioned separately.');
+        return 1;
+    }
+    $this->info('Access request decision recorded.');
+    return 0;
+})->purpose('Approve or reject one access request (trusted operator only)');
