@@ -1,0 +1,23 @@
+ID,Area,Code or test,Acceptance criterion,Status at preparation
+F01,Authentication,AuthenticationTest.php; AccountSecurityTest.php,Valid password and MFA required and invalid attempts blocked,Phase11 verified regression
+F02,Authorization,RoleAuthorizationTest.php; InstitutionIsolationTest.php,Only authorized roles and tenant members can access objects,Phase11 verified regression
+F03,Audit,SecurityAuditLogTest.php,Denials and successful mutations audited without credential values,Phase11 verified regression
+F04,Evidence,SecureEvidenceTest.php,Quarantine integrity independent review retirement and purge controls,Phase11 verified regression
+F05,Scoring,ControlAssessmentEngineTest.php,Unassessed and unsupported decisions cannot inflate readiness,Phase11 verified regression
+F06,Remediation,RemediationWorkflowTest.php,Authorized lifecycle with independent closure and retained audit,Phase11 verified regression
+F07,Reporting,ReportingAnalyticsTest.php,Scoped report exports with spreadsheet-safe cells,Phase11 verified regression
+F08,Monitoring,ComplianceMonitoringTest.php,Alert reconciliation idempotence and stale heartbeat visibility,Phase11 verified regression
+F09,Administration,SecureAdministrationTest.php,Scoped roster and approval workflow with session revocation,Phase11 verified regression
+S01,Route middleware,SystemValidationTest.php,Only explicit public routes exempt and sensitive routes require step-up,Pending CI
+S02,Integration,SystemValidationTest.php,Real login through proof review and report with readiness 2% and coverage 5%,Pending CI
+H01,CSRF and authentication,evaluation_http.py HTTP-01 through HTTP-02,Guest denied and unauthenticated tokenless POST rejected,Pending CI
+H02,Session,evaluation_http.py HTTP-03 through HTTP-04,Replay denied and private response and cookie flags present,Pending CI
+H03,Isolation,evaluation_http.py HTTP-05,Foreign records and restricted role denied,Pending CI
+H04,CSRF and logout,evaluation_http.py HTTP-06 through HTTP-07,Tokenless authenticated mutation rejected and logout invalidates access,Pending CI
+P01,Performance,evaluation_http.py,20 successful dashboard requests p95 ≤ 2000ms on CI,Pending CI
+P02,Scaling,PROTOCOL.md,3 runs each at 1 10 50 100 assessments per tenant,Pending optional run
+C01,Concurrent MFA,evaluation_http.py --race,Exactly one session authenticates with the same TOTP and no 5xx,Pending optional run
+B01,Chromium,evaluation_browser.py,Rendered login MFA navigation and mobile profile form pass,Pending optional run
+U01,Usability,RESULTS_TEMPLATE.md,At least 80% unassisted completion across specified tasks with consent,Pending participants
+A01,Accessibility,RESULTS_TEMPLATE.md,No critical workflow blocker in manual review,Pending manual review
+D01,Dependency and production validation,PROTOCOL.md,No unresolved critical or high issue and production checks pass,Pending Phase13/staging
