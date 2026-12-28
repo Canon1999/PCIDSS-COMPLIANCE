@@ -289,3 +289,54 @@ on every page (the vault verifies bytes on submission and verification).
 In-flight downloads cannot be revoked retroactively. The register reads
 visible tasks before filtering/pagination; optimize for large portfolios later.
 No formal institution-wide sign-off/certification.
+
+## Phase 9 — Reporting and analytics
+
+- `GET /reports/analytics` lists only institutions assigned to the authenticated,
+  MFA-verified user. `GET /reports/analytics/{institution}` uses the existing
+  institution route binding and rechecks membership inside ReportingAnalytics.
+- Reports reuse ComplianceScoringService's effective (not merely reported)
+  statuses. The newest v1 assessment is selected by assessment date, then ID.
+  A newer legacy assessment does not supersede it. Invalid catalog rows expose
+  no readiness/coverage/gap counts. An empty report is not 100% compliant.
+- Readiness comparison is limited to the newest 24 v1 assessments within the
+  selected institution; display order is oldest to newest. This recalculates
+  scores with current evidence and remediation state: it is NOT an immutable
+  time series, an audit snapshot or proof of improvement at a past date.
+  No cross-institution pooled readiness score is introduced.
+- Risk and evidence metrics refer only to the latest selected v1 assessment.
+  The risk register counts effective closure state, including reopened needs
+  reassessment; an overdue task is due before today and effectively not closed.
+  Critical/high are internal risk levels; unclassified is not treated as low.
+  Evidence counts separate clean independently reviewed, clean awaiting review,
+  unavailable/not eligible and retired/purged. Unlinked evidence is included in
+  these metadata counts but never grants control-specific readiness credit.
+- `GET /reports/analytics/{institution}/csv` produces a bounded readiness
+  comparison CSV (metadata only); cells are neutralized against spreadsheet formula
+  injection, numeric IDs are used for filenames, no raw evidence or file paths.
+  Existing assessment-detail CSV remains unchanged.
+- `GET /reports/analytics/{institution}/print` serves an executive print layout.
+  Browser Print / Save as PDF produces the PDF. No PDF library or external service
+  is required. Both export endpoints require reports.export and recent TOTP via
+  the existing middleware; the global audit wrapper records reads and denials
+  with institution IDs, and fails closed on audit write failure. Responses are
+  private/no-store. This is endpoint authorization, not DRM or copying prevention.
+- No migrations, new packages, new runtime secrets or new permissions are needed.
+  Print fidelity in multiple browsers, production DB load testing, immutable
+  historical snapshots, and deployment hardening are deferred.
+
+```mermaid
+flowchart TD
+    A[Verified workspace user] --> B[Scoped institution route binding]
+    B --> C[ReportingAnalytics: recheck membership]
+    C --> D[Latest 24 v1 assessments]
+    D --> E[Existing scoring service]
+    C --> F[Latest assessment risk and evidence metadata]
+    E --> G[Institution analytics view]
+    F --> G
+    B --> H[Export permission + recent TOTP]
+    H --> C
+    E --> I[CSV comparison or print-ready executive report]
+    F --> I
+    I --> J[Audit record before response]
+```

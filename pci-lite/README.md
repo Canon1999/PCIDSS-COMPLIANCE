@@ -264,3 +264,19 @@ refuses to discard task history. Use synthetic/redacted evidence and avoid
 secrets in task notes. No external notifications, arbitrary enterprise risks,
 formal risk acceptance, official targeted risk analysis or residual risk
 rating are included. The register covers recorded v1 assessment gaps only.
+
+### Phase 9 reporting and analytics
+
+Open **Reporting & analytics** from the sidebar and choose an assigned institution.
+See readiness, coverage, the latest v1 assessment's requirement breakdown, control
+decisions, active/overdue risks, evidence review status, and the latest 24 v1
+assessments' currently recalculated scores. Historical comparisons are not frozen
+snapshots. Legacy and other framework versions are excluded.
+
+Administrators and reviewers can use **Export readiness CSV** or **Print / save
+executive PDF** after recent security verification. Print from your browser and
+select Save as PDF; the app does not generate a server-side binary PDF. Export
+results are sensitive, and must be handled according to your institution's policy.
+The original individual assessment report/CSV remains available.
+
+Run `php artisan test --filter=ReportingAnalyticsTest` then `php artisan test`.

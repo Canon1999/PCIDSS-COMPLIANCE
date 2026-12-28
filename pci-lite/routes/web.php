@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\MfaController;
 use App\Http\Middleware\EnsureVerifiedSession;
@@ -73,6 +74,10 @@ Route::middleware('auth')->group(function () {
             Route::post('/remediation/{remediation}/verify', [RemediationController::class, 'verify'])->middleware('can:remediation.verify')->name('remediation.verify');
             Route::post('/remediation/{remediation}/reopen', [RemediationController::class, 'reopen'])->middleware('can:remediation.manage')->name('remediation.reopen');
         });
+
+        Route::get('/reports/analytics/{institution?}', [AnalyticsController::class, 'index'])->name('reports.analytics');
+        Route::get('/reports/analytics/{institution}/print', [AnalyticsController::class, 'print'])->middleware(['can:reports.export', RequireRecentFactor::class])->name('reports.analytics.print');
+        Route::get('/reports/analytics/{institution}/csv', [AnalyticsController::class, 'csv'])->middleware(['can:reports.export', RequireRecentFactor::class])->name('reports.analytics.csv');
 
         Route::get('/reports/{assessment}', [ReportController::class, 'summary'])->name('reports.summary');
         Route::get('/reports/{assessment}/csv', [ReportController::class, 'csv'])->middleware(['can:reports.export', RequireRecentFactor::class])->name('reports.csv');
