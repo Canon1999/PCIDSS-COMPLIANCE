@@ -42,8 +42,9 @@ curl, a domain you control for public TLS, inbound firewall policy, outbound
 registry/package/ACME/ClamAV connectivity, encrypted host disks, adequate
 memory for MySQL + PHP + ClamAV (start with 4 GB RAM for pilot measurement,
 not a proven capacity), time sync, monitoring and backup storage.
-Avoid host subnet conflicts with 172.29.17.0/24. If changed, change both proxy
-address and trusted-proxy setting together. Single host is a single point of
+Avoid host subnet conflicts with 172.29.17.0/24. The dynamic pool is
+172.29.17.128/25, reserving 172.29.17.2 for Caddy independently of startup order.
+If changed, update the subnet, dynamic pool, proxy address and trusted-proxy setting together. Single host is a single point of
 failure; no multi-host availability claim. Pin reviewed image digests and
 scan actual builds before publishing a pilot release; version family tags are
 currently used deliberately to allow patch updates. No hosting provider chosen.

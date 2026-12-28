@@ -120,6 +120,8 @@ networks:
     ipam:
       config:
         - subnet: 172.29.17.0/24
+          # Dynamic app/updater addresses must never occupy the proxy's .2.
+          ip_range: 172.29.17.128/25
 volumes:
   database:
   app-storage:
