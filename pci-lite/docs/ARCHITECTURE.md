@@ -340,3 +340,85 @@ flowchart TD
     F --> I
     I --> J[Audit record before response]
 ```
+
+## Phase 10 — Compliance automation and continuous monitoring
+
+The trusted server operator can run `php artisan pci-lite:monitor`. Laravel's
+scheduler registers this command daily at 01:00 UTC (03:00 Zimbabwe time),
+with a 60-minute non-overlap lock. This is a daily metadata reconciliation,
+not live monitoring of payment traffic or a full vulnerability scanner.
+
+```mermaid
+flowchart TD
+    A[Server scheduler or trusted operator] --> B[ComplianceMonitor]
+    B --> C[Lock institution and begin transaction]
+    C --> D[Existing scoring engine]
+    C --> E[Evidence review and retention dates]
+    C --> F[Effective remediation state and risk]
+    D --> G[Raise/update alerts by unique condition and source]
+    E --> G
+    F --> G
+    G --> H[Resolve conditions absent from successful scan]
+    H --> I[Audit and successful heartbeat commit]
+    I --> J[Membership-scoped monitoring dashboard]
+```
+
+### Internal policy parameters
+
+`config/monitoring.php` defines a 180-day evidence freshness review interval,
+a 365-day institution reassessment interval, a 30-day advance warning window
+and a 36-hour stale-monitor threshold. These are MVP policy choices, not
+assertions of PCI DSS prescribed intervals. Change them to approved policy
+before deployment and rerun configuration cache when applicable.
+
+- Reassessment is based on the newest non-future v1 record marked Completed
+  that is effectively complete. If the newest such record is no longer
+  effectively complete, or none exists, flag missing/invalid completion rather
+  than assuming a prior score or allowing a draft to postpone reassessment.
+- Compare prior reported Compliant/Not applicable decisions with effective
+  scores for all v1 assessments; flag loss of validity and invalid catalogs.
+  Effective state counts use the existing Phase 7/8 rules. No scoring formula
+  changes or automatic decision changes are made.
+- Evidence age uses independent review timestamp. Due review is a follow-up
+  alert, not an automatic withdrawal of credit. Unavailable or unreviewed
+  active evidence is flagged using metadata. Retention review is distinct
+  from freshness: it never grants permission to delete. Legal/retention hold
+  suppresses retention reminders, and retired/purged evidence does not generate
+  freshness alerts. Actual file integrity verification remains Phase 6 behavior.
+- All active remediation, including earlier assessments, is monitored.
+  High/Critical risks escalate even before their deadline; overdue means due
+  date strictly before today UTC. Invalid closure is flagged independently.
+- Unique (institution, condition, source type, source ID) keys prevent duplicate
+  reminders. Recurrence reopens the same alert; its first-seen timestamp resets
+  for the new episode. Fixed-code audit events record raising, change, reopening,
+  resolution and execution. A condition can resolve only after a successful
+  complete scan of that institution. No manual dismiss endpoint is exposed.
+- Heartbeats and alerts commit with the audit event. A failure rolls back that
+  institution's reconciliation; other institutions continue. If auditing is
+  available a failed-attempt marker is recorded separately. If audit/database
+  are unavailable, the last success remains unchanged and becomes stale,
+  and the command exits non-zero. Monitor server logs/exit codes externally.
+- `GET /reports/monitoring/{institution?}` inherits verified-session, workspace
+  role, no-store and audit middleware. The institution binder and controller
+  enforce membership. Alerts are paginated, severity ordered and contain
+  fixed condition codes and numeric resource IDs only. Source names, secrets,
+  files or arbitrary notes are not copied into alert rows.
+
+### Deployment considerations
+
+Run `php artisan migrate`, then `php artisan pci-lite:monitor` once and inspect
+the UI and audit logs. Configure the host cron to run Laravel's scheduler each
+minute, e.g. (replace path and run under the restricted application account):
+
+```cron
+* * * * * cd /path/to/pci-lite && php artisan schedule:run
+```
+
+Keep cron logs protected and collect nonzero exit/failure events through
+operational monitoring. Use one scheduler host or shared production cache and
+verify lock behavior. Database row locking serializes scans on MySQL/MariaDB;
+SQLite write contention can fail safely and require retry. Alerts are eventually
+consistent as source workflows may run concurrently. No email/SMS, jobs that
+touch evidence bytes, browser notification permissions or external providers are
+introduced. Production scheduling, database concurrency/load and recovery need
+deployment validation.

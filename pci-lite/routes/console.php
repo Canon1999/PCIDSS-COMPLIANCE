@@ -256,3 +256,12 @@ Artisan::command('pci-lite:evidence {id} {action}', function () {
     $this->info('Evidence operation completed.');
     return 0;
 })->purpose('Scan or manage evidence retention (trusted server operator only)');
+
+// Local in-app alerts; this trusted job never sends institutional data off-host.
+Artisan::command('pci-lite:monitor', function () {
+    $result = app(\App\Services\ComplianceMonitor::class)->run();
+    $this->info('Monitoring completed: '.$result['succeeded'].' institution(s) succeeded; '.$result['failed'].' failed.');
+    return $result['failed'] > 0 ? 1 : 0;
+})->purpose('Reconcile compliance monitoring alerts (trusted server operator or scheduler)');
+
+\Illuminate\Support\Facades\Schedule::command('pci-lite:monitor')->dailyAt('01:00')->timezone('UTC')->withoutOverlapping(60);

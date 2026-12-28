@@ -280,3 +280,28 @@ results are sensitive, and must be handled according to your institution's polic
 The original individual assessment report/CSV remains available.
 
 Run `php artisan test --filter=ReportingAnalyticsTest` then `php artisan test`.
+
+### Phase 10 compliance monitoring
+
+Open **Compliance monitoring** and select an assigned institution. Daily alert
+reconciliation checks evidence freshness, retention review deadlines, the current
+effective assessment state, reassessment schedules and active remediation risk.
+The dashboard shows the last successful scan and warns when it is missing,
+stale or a failed attempt was recorded. These are internal policy reminders,
+not certification or automated security scanning. No evidence is purged and no
+assessment decision is changed by this command.
+
+Run as an authorized server operator:
+
+```sh
+php artisan migrate
+php artisan pci-lite:monitor
+php artisan schedule:list
+php artisan test --filter=ComplianceMonitoringTest
+php artisan test
+```
+
+The schedule is daily at 01:00 UTC (03:00 Zimbabwe time); deployment must actually
+configure the host scheduler. In-app alerts are the only notification channel
+in this MVP; no email or SMS is sent. See architecture documentation for default
+intervals, failure handling and production requirements.

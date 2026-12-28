@@ -12,6 +12,7 @@ on:
       - phase7/control-assessment-scoring
       - phase8/remediation-risk-tracking
       - phase9/reporting-analytics
+      - phase10/compliance-automation
 
 permissions:
   contents: read
@@ -94,6 +95,12 @@ jobs:
 
       - name: Run reporting and analytics tests
         run: php artisan test --filter=ReportingAnalyticsTest
+
+      - name: Inspect scheduled commands
+        run: php artisan schedule:list
+
+      - name: Run compliance monitoring tests
+        run: php artisan test --filter=ComplianceMonitoringTest
 
       - name: Run full Laravel regression suite
         run: php artisan test
