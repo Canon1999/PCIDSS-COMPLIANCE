@@ -30,7 +30,8 @@ enum Role: string
             ],
             self::Reviewer => [
                 Permission::ViewWorkspace, Permission::DownloadEvidence,
-                Permission::ReviewEvidence, Permission::ExportReports,
+                Permission::ReviewEvidence, Permission::VerifyRemediation,
+                Permission::ExportReports,
             ],
             self::Viewer => [Permission::ViewWorkspace],
         };

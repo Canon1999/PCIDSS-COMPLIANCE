@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Auth\Permission;
+use App\Auth\Role;
 use App\Models\Assessment;
 use App\Models\Evidence;
 use App\Models\Institution;
@@ -89,6 +91,38 @@ class RemediationWorkflowTest extends TestCase
     private function close(RemediationTask $task)
     {
         return $this->action($task, 'verify', ['decision' => 'approve', 'note' => 'Independent retest confirmed']);
+    }
+
+    public function test_remediation_permission_matrix_matches_separation_of_duties(): void
+    {
+        $expected = [
+            'administrator' => [true, true, true],
+            'assessor' => [false, true, false],
+            'reviewer' => [false, false, true],
+            'viewer' => [false, false, false],
+        ];
+        foreach ($expected as $role => $grants) {
+            foreach ([Permission::ManageRemediation, Permission::WorkRemediation, Permission::VerifyRemediation] as $i => $permission) {
+                $this->assertSame($grants[$i], Role::permits($role, $permission), $role.' / '.$permission->value);
+            }
+        }
+    }
+
+    public function test_reviewer_cannot_plan_work_or_reopen_and_foreign_reviewer_cannot_verify(): void
+    {
+        [$a, , , $worker, $reviewer, $task] = $this->submitted();
+        $this->actingAsVerified($reviewer);
+        $this->plan($task, $worker)->assertForbidden();
+        $this->action($task, 'start')->assertForbidden();
+        $this->action($task, 'submit', ['evidence_id' => $task->fresh()->evidence_id, 'note' => 'Synthetic'])->assertForbidden();
+        $this->action($task, 'reopen', ['note' => 'Synthetic'])->assertForbidden();
+
+        $outsider = User::factory()->create(['role' => 'reviewer']);
+        $this->actingAsVerified($outsider);
+        $this->close($task)->assertNotFound();
+        $this->assertSame('Pending verification', $task->fresh()->status);
+        $this->actingAsVerified($reviewer);
+        $this->close($task)->assertRedirect();
     }
 
     public function test_gap_automatically_creates_one_unclassified_task_and_audits(): void
